@@ -15,22 +15,45 @@
  */
 
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { LoginForm } from 'features/users';
 import { useAuthProviders } from 'features/users/useAuthProviders';
+import { LOGIN_ERROR_PARAM, loginErrorMessage } from 'features/users/loginError';
 import { PageTemplate } from './PageTemplate';
 import { Icon, Button } from 'components';
 
 export function LoginPage() {
   const { status, passwordLogin, providers } = useAuthProviders();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [withUsername, setWithUsername] = useState(false);
   const loaded = status === 'loaded';
   const hasProviders = providers.length > 0;
   const showForm = loaded && passwordLogin && (withUsername || !hasProviders);
+  const errorMessage = loginErrorMessage(searchParams.get(LOGIN_ERROR_PARAM));
+
+  // The error of a provider login belongs to the provider options. Once the
+  // user switches to a username instead, it is dropped, so that it is not read
+  // as an error of the form and does not come back with the options. With no
+  // provider listed, the form is all there is, so the error shows above it.
+  const signInWithUsername = () => {
+    setWithUsername(true);
+    if (searchParams.has(LOGIN_ERROR_PARAM)) {
+      const next = new URLSearchParams(searchParams);
+      next.delete(LOGIN_ERROR_PARAM);
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   return (
     <PageTemplate className="login_page">
       <Icon type="logo3d" className="icon_logo" fill />
       <h2 className="title">Sign in to Yorkie</h2>
+      {errorMessage && (
+        <div className="input_guide login_error" role="alert">
+          <Icon type="input" />
+          <p className="input_guide_desc">Sign-in failed. {errorMessage}</p>
+        </div>
+      )}
       {loaded && !showForm && hasProviders && (
         <div className="box_signin">
           {providers.map((provider) => (
@@ -46,7 +69,7 @@ export function LoginPage() {
             </Button>
           ))}
           {passwordLogin && (
-            <Button onClick={() => setWithUsername(true)} outline>
+            <Button onClick={signInWithUsername} outline>
               Sign in with Username
             </Button>
           )}

@@ -16,7 +16,7 @@
 
 import { useEffect } from 'react';
 import './assets/styles/style.scss';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import {
   PublicRoute,
   PrivateRoute,
@@ -52,6 +52,13 @@ const applyTheme = (theme: 'light' | 'dark') => {
   }
 };
 
+// RedirectToLogin keeps the query, as the server sends the browser back to the
+// root with the error of a failed provider login.
+function RedirectToLogin() {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: '/login', search }} replace />;
+}
+
 function App() {
   const dispatch = useAppDispatch();
   const { theme } = useAppSelector(selectPreferences);
@@ -78,7 +85,7 @@ function App() {
   return (
     <Router basename={import.meta.env.BASE_URL}>
       <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="/" element={<RedirectToLogin />} />
         <Route element={<PublicRoute />}>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
