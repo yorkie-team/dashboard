@@ -49,6 +49,34 @@
     text-align: center;
   }
 
+  // The error of a failed provider login looks like the error of an input:
+  // the alert icon and a line in red, right above the sign-in options.
+  .login_error {
+    margin-top: variables.$spacing_48;
+    color: var(--red-ink);
+
+    .icon {
+      flex-shrink: 0;
+
+      path:last-child {
+        display: none;
+      }
+    }
+
+    @include mixins-lib.tabletStart() {
+      padding: 0 28px;
+    }
+
+    @include mixins-lib.mobileStart() {
+      padding: 0;
+    }
+
+    & + .box_signin .btn:first-child,
+    & + .form {
+      margin-top: variables.$spacing_16;
+    }
+  }
+
   .form {
     margin-top: variables.$spacing_48;
 
