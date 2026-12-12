@@ -186,8 +186,9 @@
     }
   }
 
-  .schema_title_inner input {
-    font-size: 2rem;
+  .schema_title_inner .input_field_box {
+    flex: 1;
+    max-width: 360px;
   }
 
   .schema_form {
@@ -211,6 +212,78 @@
       @include mixins-lib.rfonts(12, 16);
       color: var(--gray-700);
     }
+    .schema_problems {
+      margin-top: variables.$spacing_8;
+    }
+    .schema_problem {
+      padding: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+    .schema_problem_list {
+      margin-top: 4px;
+      padding-left: 24px;
+      @include mixins-lib.rfonts(12, 16);
+      color: var(--red-ink);
+
+      li + li {
+        margin-top: 4px;
+      }
+    }
+  }
+
+  .schema_usage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: variables.$spacing_8;
+    margin-top: variables.$spacing_16;
+
+    code {
+      font-family: 'RobotoMono', Consolas, Monaco, 'Andale Mono', 'Ubuntu Mono', monospace;
+      color: var(--gray-900);
+      overflow-wrap: anywhere;
+    }
+    .schema_key {
+      padding: 2px 6px;
+      border: 1px solid var(--gray-300);
+      border-radius: 4px;
+      background: var(--gray-100);
+      @include mixins-lib.rfonts(13, 20, 500);
+    }
+    .schema_copy {
+      position: relative;
+      display: inline-flex;
+
+      .btn {
+        width: 28px;
+        height: 28px;
+        min-width: 0;
+        padding: 0;
+      }
+    }
+    .schema_usage_desc {
+      @include mixins-lib.rfonts(13, 20);
+      color: var(--gray-700);
+    }
+  }
+
+  .schema_version_date {
+    margin-left: variables.$spacing_8;
+    font-weight: 400;
+    color: var(--gray-700);
+  }
+
+  .schema_remove_error {
+    margin-top: variables.$spacing_16;
   }
 
   .cm-editor {
@@ -260,20 +333,40 @@
         margin-left: variables.$spacing_16;
         color: var(--gray-700);
       }
+
+      // Open toward the free side: the version button sits at the left of the header.
+      .dropdown {
+        right: auto;
+        left: 0;
+      }
     }
     .dropdown {
       top: 36px;
+      min-width: 220px;
       max-height: 400px;
       overflow: auto;
+
+      .dropdown_text {
+        white-space: nowrap;
+      }
+
+      // The detail pane's badge is a block chip; here it sits inline after the version.
+      .badge {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 0 4px;
+        font-size: 1.1rem;
+      }
     }
     .btn_area {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
+      gap: variables.$spacing_8 variables.$spacing_16;
     }
     .desc {
-      padding-left: variables.$spacing_16;
       @include mixins-lib.rfonts(14, 22, 400);
-      color: var(--red-ink);
+      color: var(--gray-700);
     }
   }
 

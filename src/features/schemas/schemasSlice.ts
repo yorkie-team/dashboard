@@ -39,6 +39,10 @@ export interface SchemasState {
     } | null;
     isSuccess: boolean;
   };
+  remove: {
+    status: 'idle' | 'loading' | 'failed';
+    error: string | null;
+  };
 }
 
 export type SchemaCreateFields = {
@@ -62,6 +66,10 @@ const initialState: SchemasState = {
   detail: {
     schemas: [],
     status: 'idle',
+  },
+  remove: {
+    status: 'idle',
+    error: null,
   },
 };
 
@@ -118,6 +126,10 @@ export const schemaSlice = createSlice({
       state.create.isSuccess = false;
       state.create.error = null;
     },
+    resetRemoveError: (state) => {
+      state.remove.status = 'idle';
+      state.remove.error = null;
+    },
     resetDetailSuccess: (state) => {
       state.detail.schemas = [];
       state.detail.status = 'idle';
@@ -159,6 +171,26 @@ export const schemaSlice = createSlice({
         return;
       }
     });
+    builder.addCase(removeSchemaAsync.pending, (state) => {
+      state.remove.status = 'loading';
+      state.remove.error = null;
+    });
+    builder.addCase(removeSchemaAsync.fulfilled, (state) => {
+      state.remove.status = 'idle';
+    });
+    builder.addCase(removeSchemaAsync.rejected, (state, action) => {
+      state.remove.status = 'failed';
+      const { error } = action.payload!;
+      const { version } = action.meta.arg;
+      // Signing out still goes through the global handler.
+      if (error instanceof RPCError && Number(error.code) === RPCStatusCode.UNAUTHENTICATED) return;
+      // The server answers an in-use version with a plain internal error, so
+      // the message is the only signal: "schema todo@3 is being used".
+      state.remove.error = /is being used/.test(error.message)
+        ? `v${version} is used by at least one document, so it can't be deleted.`
+        : `v${version} couldn't be deleted: ${error.message.replace(/^\[\w+\]\s*/, '')}`;
+      action.meta.isHandledError = true;
+    });
     builder.addCase(listSchemasAsync.pending, (state) => {
       state.list.status = 'loading';
     });
@@ -184,10 +216,11 @@ export const schemaSlice = createSlice({
   },
 });
 
-export const { resetCreateSuccess, resetDetailSuccess } = schemaSlice.actions;
+export const { resetCreateSuccess, resetDetailSuccess, resetRemoveError } = schemaSlice.actions;
 
 export const selectSchemaList = (state: RootState) => state.schemas.list;
 export const selectSchemaDetail = (state: RootState) => state.schemas.detail;
 export const selectSchemaCreate = (state: RootState) => state.schemas.create;
+export const selectSchemaRemove = (state: RootState) => state.schemas.remove;
 
 export default schemaSlice.reducer;
