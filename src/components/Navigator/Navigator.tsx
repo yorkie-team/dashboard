@@ -49,7 +49,7 @@ export const Navigator = ({ navList }: { navList: Array<{ name: string; id: stri
         {navList.map(({ name, id }) => {
           return (
             <li key={id} className={classNames('navigator_group', { is_active: activeId === id })}>
-              <a href={`#${id}`} className="navigator_item">
+              <a href={`#${id}`} className="navigator_item" aria-current={activeId === id ? 'location' : undefined}>
                 {name}
               </a>
             </li>
