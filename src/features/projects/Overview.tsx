@@ -121,16 +121,20 @@ export function Overview() {
               : "Document and client counts are not available yet. They appear after the server refreshes this project's stats.")}
         </p>
       </div>
-      {status === 'failed' && !stats && (
+      {status === 'failed' && (
         <div className="overview_notice" role="alert">
           <p className="overview_notice_title">Couldn&rsquo;t load project stats.</p>
-          <p className="overview_notice_desc">Check your connection, then try again.</p>
+          <p className="overview_notice_desc">
+            {stats
+              ? `The numbers below are from the last successful load, not ${DATE_RANGE_OPTIONS[range].toLowerCase()}. Check your connection, then try again.`
+              : 'Check your connection, then try again.'}
+          </p>
           <Button outline size="sm" onClick={retry}>
             Retry
           </Button>
         </div>
       )}
-      {stats && hasNoActivity(stats) && projectPath && (
+      {stats && status !== 'failed' && hasNoActivity(stats) && projectPath && (
         <div className="overview_notice">
           <p className="overview_notice_title">No activity yet</p>
           <p className="overview_notice_desc">
