@@ -35,7 +35,7 @@ import { formatYSON } from 'utils';
 import { getErrorMessage } from './handledError';
 import { RevisionTimeline } from './RevisionTimeline';
 import { RevisionDiffView } from './RevisionDiffView';
-import { diffSnapshots } from './revisionDiff';
+import { useSnapshotDiff } from './useSnapshotDiff';
 import { describeChangeRange, pickBaseId, HistoryView } from './historyCompare';
 
 // Keep in step with VIRTUALIZE_MIN_LENGTH in CodeBlock.tsx. Above it, the
@@ -80,6 +80,8 @@ export function DocumentHistory() {
   const [rangeFromId, setRangeFromId] = useState<string | null>(null);
   const [baseRevision, setBaseRevision] = useState<RevisionSummary | null>(null);
   const [baseError, setBaseError] = useState<string | null>(null);
+  // Bumped by Retry to fetch a base revision that failed to load.
+  const [baseAttempt, setBaseAttempt] = useState(0);
   // Revisions do not change once created, so a fetched base is kept for the visit.
   const baseCache = useRef(new Map<string, RevisionSummary>());
   const clipboard = useClipboard();
@@ -151,7 +153,8 @@ export function DocumentHistory() {
   };
 
   const handleRestoreConfirm = async () => {
-    if (!selectedRevision || !currentProject) return;
+    // Restore only the revision on screen, never one from a stale response.
+    if (!selectedRevision || !currentProject || selectedRevision.id !== selectedRevisionId) return;
 
     setIsRestoring(true);
     setRestoreError(null);
@@ -174,12 +177,13 @@ export function DocumentHistory() {
   const selectedIndex = list.findIndex((rev) => rev.id === selectedRevisionId);
   // Revisions are listed newest first. The absolute number is known only when the server reports the real total.
   const isTotalKnown = totalCount > list.length || !hasMore;
+  const indexById = useMemo(() => new Map(list.map((rev, index) => [rev.id, index])), [list]);
   const getNumber = useCallback(
     (id: string): number | null => {
-      const index = list.findIndex((rev) => rev.id === id);
-      return isTotalKnown && index >= 0 ? totalCount - index : null;
+      const index = indexById.get(id);
+      return isTotalKnown && index !== undefined ? totalCount - index : null;
     },
-    [list, isTotalKnown, totalCount],
+    [indexById, isTotalKnown, totalCount],
   );
   const revisionNumber = selectedRevisionId ? getNumber(selectedRevisionId) : null;
 
@@ -207,7 +211,8 @@ export function DocumentHistory() {
   }, [selectedIndex, list.length, hasMore, isLoadingMore, loadMoreRevisions]);
 
   const isComparing = view !== 'snapshot';
-  const baseId = isComparing ? pickBaseId(list, selectedRevisionId, rangeMode ? rangeFromId : null) : null;
+  // In range mode the range stays marked on the timeline even in Snapshot view.
+  const baseId = isComparing || rangeMode ? pickBaseId(list, selectedRevisionId, rangeMode ? rangeFromId : null) : null;
   const baseSummary = baseId ? list.find((rev) => rev.id === baseId) || null : null;
   const selectedSummary = selectedIndex >= 0 ? list[selectedIndex] : null;
 
@@ -239,16 +244,17 @@ export function DocumentHistory() {
     return () => {
       cancelled = true;
     };
-  }, [dispatch, baseId, currentProject, documentKey]);
+  }, [dispatch, baseId, currentProject, documentKey, baseAttempt]);
 
   const isSelectedLoaded = !!selectedRevision && selectedRevision.id === selectedRevisionId;
   const snapshotYSON = isSelectedLoaded ? toYSON(selectedRevision.snapshot) : '';
   const canWrap = snapshotYSON.length <= VIRTUALIZE_MIN_LENGTH;
 
-  const diffResult = useMemo(() => {
-    if (!isComparing || !isSelectedLoaded || !baseRevision || baseRevision.id !== baseId) return null;
-    return diffSnapshots(toYSON(baseRevision.snapshot), snapshotYSON);
-  }, [isComparing, isSelectedLoaded, baseRevision, baseId, snapshotYSON]);
+  const baseYSON = useMemo(
+    () => (isComparing && baseRevision && baseRevision.id === baseId ? toYSON(baseRevision.snapshot) : null),
+    [isComparing, baseRevision, baseId],
+  );
+  const diffResult = useSnapshotDiff(baseYSON, isComparing && isSelectedLoaded ? snapshotYSON : null);
 
   const formatShortDate = (createdAt: number) =>
     format(fromUnixTime(createdAt), `MMM d, ${use24HourClock ? 'HH:mm' : 'h:mm a'}`);
@@ -264,17 +270,19 @@ export function DocumentHistory() {
     return number !== null ? `Revision ${number}` : rev.label || 'this revision';
   };
 
+  // Copy and Restore act on the newer side of a comparison; their labels say so.
+  const targetName = selectedSummary ? shortName(selectedSummary) : 'this revision';
+
   const changeRange = baseSummary && selectedSummary ? describeChangeRange(baseSummary, selectedSummary) : null;
 
-  const handleViewChange = (next: HistoryView) => {
-    setView(next);
-    if (next === 'snapshot') setRangeMode(false);
-  };
+  // Range mode survives a switch to Snapshot, which then shows the newer end.
+  const handleViewChange = (next: HistoryView) => setView(next);
 
   const handleRangeToggle = (checked: boolean) => {
     setRangeMode(checked);
     setRangeFromId(null);
-    if (checked && view === 'snapshot') setView('split');
+    // A range is for comparing; from Snapshot, start with Diff.
+    if (checked && view === 'snapshot') setView('diff');
   };
 
   const handleRangeChange = (fromId: string, toId: string) => {
@@ -290,7 +298,7 @@ export function DocumentHistory() {
           {hasMore ? (
             <>
               The revision before this one is not loaded yet.{' '}
-              <button type="button" className="btn_load_older" onClick={loadMoreRevisions} disabled={isLoadingMore}>
+              <button type="button" className="history_text_link" onClick={loadMoreRevisions} disabled={isLoadingMore}>
                 {isLoadingMore ? 'Loading…' : 'Load older'}
               </button>
             </>
@@ -303,7 +311,17 @@ export function DocumentHistory() {
     if (baseError) {
       return (
         <div className="empty_state" role="alert">
-          Could not load {baseSummary ? shortName(baseSummary) : 'the earlier revision'}: {baseError}.
+          Could not load {baseSummary ? shortName(baseSummary) : 'the earlier revision'}: {baseError}.{' '}
+          <button type="button" className="history_text_link" onClick={() => setBaseAttempt((n) => n + 1)}>
+            Retry
+          </button>
+        </div>
+      );
+    }
+    if (status === 'failed' && !isSelectedLoaded) {
+      return (
+        <div className="empty_state" role="alert">
+          Could not load {shortName(selectedSummary)}. Select it again to retry.
         </div>
       );
     }
@@ -319,7 +337,7 @@ export function DocumentHistory() {
   };
 
   return (
-    <div className="detail_content" style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+    <div className="detail_content history_page">
       <div className="document_header">
         <div className="title_box">
           <Link to=".." relative="path" className="btn_back" aria-label="Back to document">
@@ -327,7 +345,6 @@ export function DocumentHistory() {
           </Link>
           <div className="title_inner">
             <strong className="title">{documentKey} - History</strong>
-            {revisionNumber !== null && <span className="date">Revision {revisionNumber}</span>}
           </div>
         </div>
       </div>
@@ -355,7 +372,8 @@ export function DocumentHistory() {
             )}
           </div>
           <div className="revision_count" aria-live="polite">
-            {selectedIndex >= 0 && `${selectedIndex + 1} of ${list.length}`}
+            {/* Counted from the oldest loaded revision, like the timeline. */}
+            {selectedIndex >= 0 && `${list.length - selectedIndex} of ${list.length}`}
             {hasMore &&
               (totalCount > list.length
                 ? ` · ${list.length} of ${totalCount} loaded`
@@ -394,8 +412,8 @@ export function DocumentHistory() {
       </div>
 
       {/* Revision Detail */}
-      <div className="revision_detail" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-        <div className="codeblock_header" style={{ flexShrink: 0 }}>
+      <div className="revision_detail">
+        <div className="codeblock_header">
           <div className="box_left">
             {isComparing && baseSummary && selectedSummary ? (
               <span className="history_change_range">
@@ -404,15 +422,28 @@ export function DocumentHistory() {
                   <Link
                     to={`../changes?from=${baseSummary.serverSeq}&epoch=${baseSummary.epoch}`}
                     relative="path"
-                    className="history_change_range_link"
+                    className="history_text_link"
                   >
                     View changes after {shortName(baseSummary)}
                   </Link>
                 )}
               </span>
             ) : (
-              selectedRevision?.description && (
-                <span className="revision_description">{selectedRevision.description}</span>
+              selectedRevision && (
+                <span className="history_change_range">
+                  {selectedRevision.description && (
+                    <span className="revision_description">{selectedRevision.description}</span>
+                  )}
+                  {selectedRevision.serverSeq > 0 && (
+                    <Link
+                      to={`../changes?from=${selectedRevision.serverSeq}&epoch=${selectedRevision.epoch}`}
+                      relative="path"
+                      className="history_text_link"
+                    >
+                      View changes after {selectedSummary ? shortName(selectedSummary) : 'this revision'}
+                    </Link>
+                  )}
+                </span>
               )
             )}
           </div>
@@ -432,16 +463,6 @@ export function DocumentHistory() {
                     </Button>
                   ))}
                 </div>
-                {!isComparing && selectedRevision.serverSeq > 0 && (
-                  <Link
-                    to={`../changes?from=${selectedRevision.serverSeq}&epoch=${selectedRevision.epoch}`}
-                    relative="path"
-                    className="badge"
-                    style={{ textDecoration: 'none' }}
-                  >
-                    Changes since this version
-                  </Link>
-                )}
                 <Button
                   color="toggle"
                   size="sm"
@@ -459,25 +480,22 @@ export function DocumentHistory() {
                   icon={clipboard.copied ? <Icon type="check" /> : <Icon type="copy" />}
                   color="toggle"
                   outline
-                  title={clipboard.copied ? 'Copied!' : 'Copy snapshot'}
-                  aria-label={clipboard.copied ? 'Snapshot copied' : 'Copy snapshot'}
+                  title={clipboard.copied ? 'Copied!' : `Copy the snapshot of ${targetName}`}
+                  aria-label={clipboard.copied ? 'Snapshot copied' : `Copy the snapshot of ${targetName}`}
                 />
                 <Button
                   onClick={handleRestoreClick}
                   icon={<Icon type="repeat" />}
                   outline
-                  disabled={selectedIndex === 0}
-                  title={selectedIndex === 0 ? 'Already at latest revision' : 'Restore to this revision'}
-                  aria-label="Restore to this revision"
+                  disabled={selectedIndex === 0 || !isSelectedLoaded}
+                  title={selectedIndex === 0 ? 'Already at latest revision' : `Restore the document to ${targetName}`}
+                  aria-label={`Restore the document to ${targetName}`}
                 />
               </>
             )}
           </div>
         </div>
-        <div
-          className={`codeblock${wrapLines ? ' is_wrap' : ''}`}
-          style={{ flex: 1, overflow: 'auto', position: 'relative', minHeight: 0 }}
-        >
+        <div className={`codeblock${wrapLines ? ' is_wrap' : ''}`}>
           {status === 'loading' && !isComparing && (
             <div className="loading_overlay">
               <div className="loading_text">Loading...</div>
@@ -509,7 +527,7 @@ export function DocumentHistory() {
           </Modal.Top>
           <Modal.Content>
             <Modal.Description>
-              Are you sure you want to restore this document to this revision?
+              Are you sure you want to restore this document to {targetName}?
               {selectedRevision?.label && ` (${selectedRevision.label})`}
               <br />
               <br />
@@ -541,179 +559,6 @@ export function DocumentHistory() {
           </Modal.Bottom>
         </Modal>
       )}
-
-      <style>{`
-        .project_document_page .document_detail_area .detail_content {
-          width: 100% !important;
-          padding-left: 0 !important;
-        }
-
-        .revision_slider_container {
-          padding: 24px 20px;
-          flex-shrink: 0;
-        }
-
-        .revision_info {
-          margin-bottom: 12px;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          /* A long label and the count wrap onto separate lines instead of overflowing. */
-          flex-wrap: wrap;
-          gap: 4px 12px;
-          /* Holds one line while the revisions load, so the timeline below does not move. */
-          min-height: 18px;
-          line-height: 18px;
-        }
-
-        .revision_title {
-          font-size: 13px;
-          font-weight: 600;
-          color: var(--gray-900);
-          min-width: 0;
-          overflow-wrap: anywhere;
-        }
-
-        .revision_date {
-          margin-left: 12px;
-          font-size: 12px;
-          font-weight: 400;
-          color: var(--gray-700);
-        }
-
-        .revision_count {
-          margin-left: auto;
-          font-size: 12px;
-          color: var(--gray-700);
-          /* Stay on one line beside a long revision label. */
-          flex: none;
-          white-space: nowrap;
-        }
-
-        .revision_range_toggle {
-          flex: none;
-          font-size: 12px;
-        }
-
-        .no_revisions {
-          text-align: center;
-          padding: 20px;
-          color: var(--gray-700);
-        }
-
-        .history_change_range {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: baseline;
-          gap: 4px 12px;
-          font-size: 13px;
-          color: var(--gray-800);
-        }
-
-        .history_change_range_link {
-          font-size: 12px;
-          font-weight: 600;
-          color: var(--gray-900);
-          text-decoration: underline;
-          text-decoration-color: var(--blue-0);
-          text-underline-offset: 3px;
-        }
-
-        /* The three views read as one control, apart from the toggles beside it. */
-        .history_view_switch {
-          display: flex;
-          gap: 2px;
-          padding: 2px;
-          border: 1px solid var(--gray-300);
-          border-radius: 6px;
-          background: var(--gray-000);
-        }
-
-        .revision_detail .codeblock_header {
-          min-height: 48px;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          flex-wrap: wrap;
-          gap: 8px;
-        }
-
-        .revision_detail .codeblock_header .box_left {
-          min-height: 24px;
-          display: flex;
-          align-items: center;
-        }
-
-        .revision_detail .codeblock_header .box_right {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 8px;
-          align-items: center;
-        }
-
-        .revision_description {
-          font-size: 13px;
-          color: var(--gray-700);
-          font-weight: 400;
-        }
-
-        .loading_overlay {
-          position: absolute;
-          top: 0;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          background-color: var(--gray-000);
-          opacity: 0.9;
-          z-index: 10;
-        }
-
-        .loading_text {
-          text-align: center;
-          color: var(--gray-700);
-        }
-
-        .btn_load_older {
-          margin-left: 8px;
-          padding: 0;
-          font-size: 12px;
-          font-weight: 600;
-          color: var(--gray-900);
-          text-decoration: underline;
-          text-decoration-color: var(--blue-0);
-          text-underline-offset: 3px;
-        }
-
-        .btn_load_older:disabled {
-          color: var(--gray-700);
-          text-decoration: none;
-        }
-
-        .restore_error {
-          margin-top: 12px;
-          font-size: 13px;
-          color: var(--red-ink);
-        }
-
-        /* Long values wrap instead of scrolling sideways. Virtualized (very large) snapshots keep one line per row. */
-        .codeblock.is_wrap .prism-code:not(.is_virtualized) {
-          width: 100%;
-        }
-
-        .codeblock.is_wrap .prism-code:not(.is_virtualized) .token {
-          white-space: pre-wrap;
-          overflow-wrap: anywhere;
-        }
-
-        .empty_state {
-          padding: 20px;
-          text-align: center;
-          color: var(--gray-700);
-        }
-      `}</style>
     </div>
   );
 }

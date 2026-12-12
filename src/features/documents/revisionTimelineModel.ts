@@ -193,3 +193,21 @@ export function clampTooltipLeft(anchorCenter: number, width: number, viewportWi
   if (max < margin) return margin;
   return Math.min(Math.max(left, margin), max);
 }
+
+// tooltipTop places a tooltip below its anchor when it fits in the viewport,
+// otherwise above it. When neither fits it stays below, at the margin. It
+// returns the tooltip's top edge.
+export function tooltipTop(
+  anchorTop: number,
+  anchorBottom: number,
+  height: number,
+  viewportHeight: number,
+  gap: number,
+  margin: number,
+): number {
+  const below = anchorBottom + gap;
+  if (below + height <= viewportHeight - margin) return below;
+  const above = anchorTop - gap - height;
+  if (above >= margin) return above;
+  return below;
+}

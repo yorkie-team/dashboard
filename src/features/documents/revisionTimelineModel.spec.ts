@@ -29,6 +29,7 @@ import {
   stepIndex,
   stepRange,
   toChronological,
+  tooltipTop,
 } from './revisionTimelineModel';
 
 const rev = (id: string): RevisionSummary => ({
@@ -174,6 +175,12 @@ describe('geometry', () => {
     expect(revealScrollLeft(100, 200, 90, 8, 16)).toBe(74);
     expect(revealScrollLeft(100, 200, 300, 8, 16)).toBe(124);
     expect(revealScrollLeft(0, 200, 4, 8, 16)).toBe(0);
+  });
+
+  it('places a tooltip below its anchor, above when below does not fit', () => {
+    expect(tooltipTop(100, 128, 60, 800, 8, 8)).toBe(136);
+    expect(tooltipTop(700, 728, 60, 800, 8, 8)).toBe(632);
+    expect(tooltipTop(20, 48, 900, 800, 8, 8)).toBe(56);
   });
 
   it('keeps a tooltip inside the viewport', () => {

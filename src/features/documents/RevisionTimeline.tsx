@@ -34,6 +34,7 @@ import {
   stepRange,
   StepDirection,
   toChronological,
+  tooltipTop,
 } from './revisionTimelineModel';
 
 export type RevisionTimelineProps = {
@@ -131,17 +132,18 @@ export function RevisionTimeline({
   }, [selectedId, ordered.length, reveal]);
 
   // The tooltip lives in a portal with position: fixed so that overflow on the
-  // strip or the page does not clip it. It sits above the block, or below it
-  // when there is no room, and stays inside the viewport horizontally.
+  // strip or the page does not clip it. It sits below the block so it does not
+  // cover the controls above the strip, or above it when there is no room
+  // below, and stays inside the viewport horizontally.
   const placeTooltip = useCallback(() => {
     const tip = tooltipRef.current;
     const anchor = tipId !== null ? blockRefs.current.get(tipId) : undefined;
     if (!tip || !anchor) return;
     const rect = anchor.getBoundingClientRect();
-    const above = rect.top - TOOLTIP_GAP - tip.offsetHeight;
     const left = clampTooltipLeft(rect.left + rect.width / 2, tip.offsetWidth, window.innerWidth, VIEWPORT_MARGIN);
+    const top = tooltipTop(rect.top, rect.bottom, tip.offsetHeight, window.innerHeight, TOOLTIP_GAP, VIEWPORT_MARGIN);
     tip.style.left = `${left}px`;
-    tip.style.top = `${above >= VIEWPORT_MARGIN ? above : rect.bottom + TOOLTIP_GAP}px`;
+    tip.style.top = `${top}px`;
     tip.style.visibility = 'visible';
   }, [tipId]);
 
@@ -284,8 +286,8 @@ export function RevisionTimeline({
                   aria-pressed={rangeMode ? state.selected || state.compared || state.pending : undefined}
                   aria-describedby={tipId === r.id && r.description ? tooltipId : undefined}
                   onClick={() => handleClick(r.id)}
-                  onMouseEnter={() => setHoverId(r.id)}
-                  onMouseLeave={() => setHoverId(null)}
+                  onPointerEnter={(e) => e.pointerType === 'mouse' && setHoverId(r.id)}
+                  onPointerLeave={() => setHoverId(null)}
                   onFocus={(e) => {
                     setRovingId(r.id);
                     setFocusTipId(e.currentTarget.matches(':focus-visible') ? r.id : null);

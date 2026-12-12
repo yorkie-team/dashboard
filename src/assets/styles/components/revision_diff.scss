@@ -35,10 +35,9 @@
     user-select: none;
   }
 
-  .is_removed .rd_glyph {
-    color: var(--red-ink);
-  }
-
+  // The tint and the hidden kind text carry the kind; --red-ink would fall
+  // under 4.5:1 on the removed tint, so removed and changed glyphs use ink.
+  .is_removed .rd_glyph,
   .is_changed .rd_glyph {
     color: var(--gray-900);
   }
@@ -48,9 +47,11 @@
   }
 
   // Jump bar
+  // .codeblock pads its scrollport by 8px; the bar pulls up into that padding
+  // and sticks there so nothing scrolls past above it.
   .rd_jumpbar {
     position: sticky;
-    top: 0;
+    top: -(variables.$spacing_8);
     left: 0;
     z-index: 1;
     display: flex;
@@ -176,11 +177,15 @@
   .rd_split_header,
   .rd_split_list,
   .rd_row,
-  .rd_fold {
+  .rd_fold,
+  .rd_cap {
     grid-column: 1 / -1;
   }
 
   .rd_split_header {
+    position: sticky;
+    top: calc(var(--rd-bar-height, 0px) - #{variables.$spacing_8});
+    z-index: 1;
     border-bottom: 1px solid var(--gray-300);
     background: var(--gray-50);
   }
@@ -220,6 +225,11 @@
 
     &:focus {
       outline: none;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--gray-900);
+      outline-offset: -2px;
     }
 
     // Jump emphasis: a ring around the hunk that fades in and out.
@@ -278,9 +288,11 @@
       background: var(--rd-added);
     }
 
+    // A side with no line recedes: halfway between the page and --gray-50, so
+    // in dark mode it stays quieter than the removed or added row beside it.
     &.is_gap {
       min-height: 24px;
-      background: var(--gray-100);
+      background: color-mix(in srgb, var(--gray-50) 50%, var(--gray-000));
     }
   }
 
@@ -372,7 +384,30 @@
     }
   }
 
-  .rd_fold_label {
+  .rd_cap {
+    padding: variables.$spacing_8 0;
+    border-top: 1px solid var(--gray-200);
+    @include mixins-lib.rfonts(12, 24, 400);
+    color: var(--gray-700);
+  }
+
+  .rd_cap_button {
+    margin-left: 4px;
+    padding: 0;
+    @include mixins-lib.rfonts(12, 24, 600);
+    color: var(--gray-900);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--gray-900);
+      outline-offset: 2px;
+    }
+  }
+
+  .rd_fold_label,
+  .rd_cap_label {
     position: sticky;
     left: variables.$spacing_16;
     padding: 0 variables.$spacing_16;

@@ -568,6 +568,13 @@
     border-radius: 4px;
   }
 
+  // History takes the full width. When the window is too short for the code
+  // area's minimum height, the code area overflows and the detail area scrolls.
+  .detail_content.history_page {
+    width: 100%;
+    padding-left: 0;
+  }
+
   // The Changes view takes the full width like History, since its table needs
   // the room more than the document list does.
   .detail_content.document_changes {

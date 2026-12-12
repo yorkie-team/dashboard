@@ -114,7 +114,7 @@ export function summarizeCounts(counts: RevisionDiff['counts']): string {
 export function chipLabel(hunk: DiffHunk): string {
   const isOld = hunk.label.startsWith('old ');
   const range = isOld ? hunk.label.slice(4) : hunk.label;
-  const noun = range.includes('-') ? 'lines' : 'line';
+  const noun = /[-\u2013]/.test(range) ? 'lines' : 'line';
   return `Jump to ${hunk.kind} ${noun} ${range}${isOld ? ' of the old revision' : ''}`;
 }
 
@@ -136,7 +136,44 @@ export function foldLabel(count: number): string {
 
 export function tooLargeMessage(lineCount: number): string {
   return (
-    `This snapshot has ${lineCount.toLocaleString('en-US')} lines, which is more than can be compared here. ` +
-    'Copy both snapshots and compare them locally.'
+    `This snapshot has ${lineCount.toLocaleString('en-US')} lines, more than can be compared here. ` +
+    'Open each revision in Snapshot view to copy it.'
   );
+}
+
+// Above this many rendered rows (after folding) the view stops and offers "Show all".
+export const MAX_RENDERED_ROWS = 3000;
+
+// openFolds turns the folds the user expanded into plain row segments.
+export function openFolds(segments: Array<DiffSegment>, expanded: Set<number>): Array<DiffSegment> {
+  return segments.map((segment) =>
+    segment.type === 'fold' && expanded.has(segment.start) ? { ...segment, type: 'rows' } : segment,
+  );
+}
+
+// capRows keeps segments until `limit` rows are rendered and cuts the rest.
+// total counts every row the segments would render; fold buttons do not count.
+export function capRows(
+  segments: Array<DiffSegment>,
+  limit = MAX_RENDERED_ROWS,
+): { segments: Array<DiffSegment>; shown: number; total: number } {
+  const total = segments.reduce((sum, s) => sum + (s.type === 'rows' ? s.end - s.start : 0), 0);
+  if (total <= limit) return { segments, shown: total, total };
+  const kept: Array<DiffSegment> = [];
+  let shown = 0;
+  for (const segment of segments) {
+    if (shown === limit) break;
+    if (segment.type === 'fold') {
+      kept.push(segment);
+      continue;
+    }
+    const take = Math.min(segment.end - segment.start, limit - shown);
+    kept.push({ type: 'rows', start: segment.start, end: segment.start + take });
+    shown += take;
+  }
+  return { segments: kept, shown, total };
+}
+
+export function capNote(shown: number, total: number): string {
+  return `Showing the first ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows.`;
 }

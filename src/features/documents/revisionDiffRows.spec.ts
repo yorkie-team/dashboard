@@ -17,10 +17,13 @@
 import { describe, it, expect } from 'vitest';
 import { DiffHunk, DiffLine, SideBySideRow } from './revisionDiff';
 import {
+  capNote,
+  capRows,
   chipLabel,
   foldLabel,
   foldUnchanged,
   hunkStartRows,
+  openFolds,
   isSideBySideRowChanged,
   rowLabel,
   summarizeCounts,
@@ -127,6 +130,13 @@ describe('labels', () => {
     expect(summarizeCounts({ removed: 0, changed: 0, added: 0 })).toEqual('');
   });
 
+  it('reads en dash ranges as several lines', () => {
+    expect(chipLabel({ kind: 'added', start: 1, end: 3, label: '2\u20133' })).toEqual('Jump to added lines 2\u20133');
+    expect(chipLabel({ kind: 'removed', start: 1, end: 3, label: 'old 4\u20135' })).toEqual(
+      'Jump to removed lines 4\u20135 of the old revision',
+    );
+  });
+
   it('names jump chips with the kind and range', () => {
     expect(chipLabel({ kind: 'changed', start: 1, end: 3, label: '2-3' })).toEqual('Jump to changed lines 2-3');
     expect(chipLabel({ kind: 'added', start: 4, end: 5, label: '18' })).toEqual('Jump to added line 18');
@@ -145,6 +155,43 @@ describe('labels', () => {
 
   it('formats fold and too-large messages', () => {
     expect(foldLabel(1240)).toEqual('Show 1,240 unchanged lines');
-    expect(tooLargeMessage(25000)).toContain('25,000 lines');
+    expect(tooLargeMessage(25000)).toEqual(
+      'This snapshot has 25,000 lines, more than can be compared here. Open each revision in Snapshot view to copy it.',
+    );
+  });
+});
+
+describe('render cap', () => {
+  const segments = [
+    { type: 'rows' as const, start: 0, end: 4 },
+    { type: 'fold' as const, start: 4, end: 10 },
+    { type: 'rows' as const, start: 10, end: 16 },
+  ];
+
+  it('opens only the expanded folds', () => {
+    expect(openFolds(segments, new Set([4]))[1]).toEqual({ type: 'rows', start: 4, end: 10 });
+    expect(openFolds(segments, new Set([0]))).toEqual(segments);
+  });
+
+  it('keeps everything at or under the limit', () => {
+    expect(capRows(segments, 10)).toEqual({ segments, shown: 10, total: 10 });
+  });
+
+  it('cuts the segment that crosses the limit and drops the rest', () => {
+    expect(capRows(segments, 7)).toEqual({
+      segments: [
+        { type: 'rows', start: 0, end: 4 },
+        { type: 'fold', start: 4, end: 10 },
+        { type: 'rows', start: 10, end: 13 },
+      ],
+      shown: 7,
+      total: 10,
+    });
+    expect(capRows(segments, 4)).toEqual({ segments: [{ type: 'rows', start: 0, end: 4 }], shown: 4, total: 10 });
+  });
+
+  it('counts expanded folds as rows', () => {
+    expect(capRows(openFolds(segments, new Set([4])), 3000).total).toEqual(16);
+    expect(capNote(3000, 12345)).toEqual('Showing the first 3,000 of 12,345 rows.');
   });
 });

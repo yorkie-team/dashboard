@@ -23,17 +23,22 @@ import {
   DiffResult,
   RevisionDiff,
   SideBySideCell,
+  SideBySideRow,
   toSideBySide,
 } from './revisionDiff';
 import {
   ChangeKind,
   DiffSegment,
   KIND_GLYPH,
+  MAX_RENDERED_ROWS,
+  capNote,
+  capRows,
   chipLabel,
   foldLabel,
   foldUnchanged,
   hunkStartRows,
   isSideBySideRowChanged,
+  openFolds,
   rowLabel,
   sideLabel,
   summarizeCounts,
@@ -60,9 +65,11 @@ function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
+// getScrollParent finds the nearest ancestor that actually scrolls; one with
+// overflow: auto that fits its content is skipped.
 function getScrollParent(el: HTMLElement): HTMLElement | null {
   for (let node = el.parentElement; node; node = node.parentElement) {
-    if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
+    if (node.scrollHeight > node.clientHeight && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
   }
   return null;
 }
@@ -87,15 +94,15 @@ function Glyph({ kind }: { kind: DiffLineKind | undefined }) {
   );
 }
 
-// useExpandedFolds tracks expanded folds by start index, reset whenever the rows change.
-function useExpandedFolds(source: unknown) {
-  const [state, setState] = useState<{ source: unknown; starts: Set<number> }>({ source, starts: new Set() });
-  const starts = state.source === source ? state.starts : new Set<number>();
-  const expand = useCallback(
-    (start: number) => setState({ source, starts: new Set(starts).add(start) }),
-    [source, starts],
-  );
-  return { starts, expand };
+const NO_FOLDS: Set<number> = new Set();
+
+// useKeyedState keeps a value only while `source` stays the same, so expanded
+// folds and "Show all" reset when a new diff arrives.
+function useKeyedState<T>(source: unknown, initial: T): [T, (value: T) => void] {
+  const [state, setState] = useState<{ source: unknown; value: T }>({ source, value: initial });
+  const value = state.source === source ? state.value : initial;
+  const set = useCallback((next: T) => setState({ source, value: next }), [source]);
+  return [value, set];
 }
 
 function FoldButton({ segment, onExpand }: { segment: DiffSegment; onExpand: (segment: DiffSegment) => void }) {
@@ -108,9 +115,22 @@ function FoldButton({ segment, onExpand }: { segment: DiffSegment; onExpand: (se
   );
 }
 
+function CapNote({ shown, total, onShowAll }: { shown: number; total: number; onShowAll: () => void }) {
+  return (
+    <div role="listitem" className="rd_cap">
+      <span className="rd_cap_label">
+        {capNote(shown, total)}{' '}
+        <button type="button" className="rd_cap_button" onClick={onShowAll}>
+          Show all
+        </button>
+      </span>
+    </div>
+  );
+}
+
 type Emphasis = { hunk: DiffHunk; token: number } | null;
 
-function inHunk(emphasis: Emphasis, lineIndex: number): string {
+function emphasisClass(emphasis: Emphasis, lineIndex: number): string {
   if (!emphasis) return '';
   const { start, end } = emphasis.hunk;
   if (lineIndex < start || lineIndex >= end) return '';
@@ -119,27 +139,15 @@ function inHunk(emphasis: Emphasis, lineIndex: number): string {
   }`;
 }
 
-function UnifiedBody({ diff, emphasis, listLabel }: { diff: RevisionDiff; emphasis: Emphasis; listLabel: string }) {
-  const { lines, hunks } = diff;
-  const segments = useMemo(() => foldUnchanged(lines.map((line) => line.kind !== 'same')), [lines]);
-  const hunkStarts = useMemo(() => new Map(hunks.map((hunk, i) => [hunk.start, i])), [hunks]);
-  const { starts, expand } = useExpandedFolds(lines);
-  const bodyRef = useRef<HTMLDivElement>(null);
+type RowProps = { index: number; hunkIndex: number | undefined; emphasis: Emphasis };
 
-  const onExpand = (segment: DiffSegment) => {
-    expand(segment.start);
-    requestAnimationFrame(() => {
-      bodyRef.current?.querySelector<HTMLElement>(`[data-row="${segment.start}"]`)?.focus({ preventScroll: true });
-    });
-  };
-
-  const renderLine = (line: DiffLine, i: number) => (
+function UnifiedRow({ line, index, hunkIndex, emphasis }: RowProps & { line: DiffLine }) {
+  return (
     <div
-      key={i}
       role="listitem"
-      className={`rd_row is_${line.kind}${inHunk(emphasis, i)}`}
-      data-row={i}
-      data-hunk={hunkStarts.get(i)}
+      className={`rd_row is_${line.kind}${emphasisClass(emphasis, index)}`}
+      data-row={index}
+      data-hunk={hunkIndex}
       tabIndex={-1}
     >
       <span className="rd_num" aria-hidden="true">
@@ -156,18 +164,6 @@ function UnifiedBody({ diff, emphasis, listLabel }: { diff: RevisionDiff; emphas
           <span className="rd_was">was {wasText(line.oldText, line.text)}</span>
         )}
       </div>
-    </div>
-  );
-
-  return (
-    <div ref={bodyRef} role="list" aria-label={listLabel} className="rd_body is_unified">
-      {segments.map((segment) =>
-        segment.type === 'fold' && !starts.has(segment.start) ? (
-          <FoldButton key={`f${segment.start}`} segment={segment} onExpand={onExpand} />
-        ) : (
-          lines.slice(segment.start, segment.end).map((line, k) => renderLine(line, segment.start + k))
-        ),
-      )}
     </div>
   );
 }
@@ -188,63 +184,90 @@ function SideCell({ cell, side, duplicate }: { cell: SideBySideCell | null; side
   );
 }
 
-function SplitBody({
+function SplitRow({ row, index, hunkIndex, emphasis }: RowProps & { row: SideBySideRow }) {
+  return (
+    <div
+      role="listitem"
+      className={`rd_row${emphasisClass(emphasis, row.lineIndex)}`}
+      data-row={index}
+      data-hunk={hunkIndex}
+      tabIndex={-1}
+    >
+      <SideCell cell={row.left} side="old" duplicate={false} />
+      <SideCell cell={row.right} side="new" duplicate={!isSideBySideRowChanged(row)} />
+    </div>
+  );
+}
+
+function DiffBody({
   diff,
+  layout,
   emphasis,
   listLabel,
   oldLabel,
   newLabel,
+  showAll,
+  onShowAll,
 }: {
   diff: RevisionDiff;
+  layout: 'unified' | 'split';
   emphasis: Emphasis;
   listLabel: string;
   oldLabel: string;
   newLabel: string;
+  showAll: boolean;
+  onShowAll: () => void;
 }) {
-  const rows = useMemo(() => toSideBySide(diff.lines), [diff.lines]);
-  const segments = useMemo(() => foldUnchanged(rows.map(isSideBySideRowChanged)), [rows]);
-  const hunkStarts = useMemo(() => hunkStartRows(rows, diff.hunks), [rows, diff.hunks]);
-  const { starts, expand } = useExpandedFolds(rows);
-  const bodyRef = useRef<HTMLDivElement>(null);
+  const { lines, hunks } = diff;
+  const rows = useMemo(() => (layout === 'split' ? toSideBySide(lines) : null), [layout, lines]);
+  const changed = useMemo(
+    () => (rows ? rows.map(isSideBySideRowChanged) : lines.map((line) => line.kind !== 'same')),
+    [rows, lines],
+  );
+  const folded = useMemo(() => foldUnchanged(changed), [changed]);
+  const hunkStarts = useMemo(
+    () => (rows ? hunkStartRows(rows, hunks) : new Map(hunks.map((hunk, i) => [hunk.start, i]))),
+    [rows, hunks],
+  );
+  const [expanded, setExpanded] = useKeyedState(changed, NO_FOLDS);
+  const { segments, shown, total } = useMemo(
+    () => capRows(openFolds(folded, expanded), showAll ? Infinity : MAX_RENDERED_ROWS),
+    [folded, expanded, showAll],
+  );
+  const listRef = useRef<HTMLDivElement>(null);
 
   const onExpand = (segment: DiffSegment) => {
-    expand(segment.start);
+    setExpanded(new Set(expanded).add(segment.start));
     requestAnimationFrame(() => {
-      bodyRef.current?.querySelector<HTMLElement>(`[data-row="${segment.start}"]`)?.focus({ preventScroll: true });
+      listRef.current?.querySelector<HTMLElement>(`[data-row="${segment.start}"]`)?.focus({ preventScroll: true });
     });
   };
 
+  const items = segments.map((segment) => {
+    if (segment.type === 'fold') {
+      return <FoldButton key={`f${segment.start}`} segment={segment} onExpand={onExpand} />;
+    }
+    return Array.from({ length: segment.end - segment.start }, (_, k) => {
+      const i = segment.start + k;
+      const props = { index: i, hunkIndex: hunkStarts.get(i), emphasis };
+      return rows ? <SplitRow key={i} row={rows[i]} {...props} /> : <UnifiedRow key={i} line={lines[i]} {...props} />;
+    });
+  });
+
+  const list = (
+    <div ref={listRef} role="list" aria-label={listLabel} className={rows ? 'rd_split_list' : 'rd_body is_unified'}>
+      {items}
+      {shown < total && <CapNote shown={shown} total={total} onShowAll={onShowAll} />}
+    </div>
+  );
+  if (!rows) return list;
   return (
-    <div ref={bodyRef} className="rd_body is_split">
+    <div className="rd_body is_split">
       <div className="rd_split_header">
         <div className="rd_split_label">{oldLabel}</div>
         <div className="rd_split_label">{newLabel}</div>
       </div>
-      <div role="list" aria-label={listLabel} className="rd_split_list">
-        {segments.map((segment) =>
-          segment.type === 'fold' && !starts.has(segment.start) ? (
-            <FoldButton key={`f${segment.start}`} segment={segment} onExpand={onExpand} />
-          ) : (
-            rows.slice(segment.start, segment.end).map((row, k) => {
-              const i = segment.start + k;
-              const same = !isSideBySideRowChanged(row);
-              return (
-                <div
-                  key={i}
-                  role="listitem"
-                  className={`rd_row${inHunk(emphasis, row.lineIndex)}`}
-                  data-row={i}
-                  data-hunk={hunkStarts.get(i)}
-                  tabIndex={-1}
-                >
-                  <SideCell cell={row.left} side="old" duplicate={false} />
-                  <SideCell cell={row.right} side="new" duplicate={same} />
-                </div>
-              );
-            })
-          ),
-        )}
-      </div>
+      {list}
     </div>
   );
 }
@@ -254,6 +277,9 @@ export function RevisionDiffView({ result, layout, oldLabel, newLabel, wrapLines
   const barRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const [emphasis, setEmphasis] = useState<Emphasis>(null);
+  const [showAll, setShowAll] = useKeyedState(result, false);
+  // A jump to a hunk past the render cap waits for "Show all" to render it.
+  const pendingJump = useRef<number | null>(null);
 
   useEffect(() => {
     if (!emphasis) return;
@@ -261,22 +287,52 @@ export function RevisionDiffView({ result, layout, oldLabel, newLabel, wrapLines
     return () => window.clearTimeout(timer);
   }, [emphasis]);
 
-  const jumpTo = (hunk: DiffHunk, hunkIndex: number) => {
+  // The split header sticks right under the jump bar, whose height depends on how many chips wrap.
+  useEffect(() => {
+    const bar = barRef.current;
     const root = rootRef.current;
-    const target = root?.querySelector<HTMLElement>(`[data-hunk="${hunkIndex}"]`);
-    if (!root || !target) return;
+    if (!bar || !root) return;
+    const update = () => root.style.setProperty('--rd-bar-height', `${bar.offsetHeight}px`);
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(update);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [result, layout]);
+
+  const jumpTo = (hunkIndex: number) => {
+    const root = rootRef.current;
+    const hunk = result && !result.tooLarge ? result.diff.hunks[hunkIndex] : undefined;
+    if (!root || !hunk) return;
+    const target = root.querySelector<HTMLElement>(`[data-hunk="${hunkIndex}"]`);
+    if (!target) {
+      if (!showAll) {
+        pendingJump.current = hunkIndex;
+        setShowAll(true);
+      }
+      return;
+    }
     const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
     const parent = getScrollParent(root);
     if (parent) {
-      const barHeight = barRef.current?.offsetHeight ?? 0;
-      const top =
-        target.getBoundingClientRect().top - parent.getBoundingClientRect().top + parent.scrollTop - barHeight;
+      const covered =
+        (barRef.current?.offsetHeight ?? 0) + (root.querySelector<HTMLElement>('.rd_split_header')?.offsetHeight ?? 0);
+      const top = target.getBoundingClientRect().top - parent.getBoundingClientRect().top + parent.scrollTop - covered;
       parent.scrollTo({ top: Math.max(0, top - JUMP_CONTEXT_PX), behavior });
     } else {
       target.scrollIntoView({ block: 'center', behavior });
     }
+    // Keyboard and screen-reader users land on the hunk; the scroll above already placed it.
+    target.focus({ preventScroll: true });
     setEmphasis({ hunk, token: Date.now() });
   };
+
+  useEffect(() => {
+    if (!showAll || pendingJump.current === null) return;
+    const hunkIndex = pendingJump.current;
+    pendingJump.current = null;
+    jumpTo(hunkIndex);
+  });
 
   const className = `revision_diff is_${layout}${wrapLines ? ' is_wrap' : ''}`;
 
@@ -307,7 +363,6 @@ export function RevisionDiffView({ result, layout, oldLabel, newLabel, wrapLines
     );
   }
 
-  const listLabel = `Differences from ${oldLabel} to ${newLabel}`;
   const chips = diff.hunks.slice(0, MAX_CHIPS);
   const moreChips = diff.hunks.length - chips.length;
 
@@ -324,7 +379,7 @@ export function RevisionDiffView({ result, layout, oldLabel, newLabel, wrapLines
                 type="button"
                 className={`rd_chip is_${hunk.kind}`}
                 aria-label={chipLabel(hunk)}
-                onClick={() => jumpTo(hunk, i)}
+                onClick={() => jumpTo(i)}
               >
                 <span className="rd_glyph" aria-hidden="true">
                   {KIND_GLYPH[hunk.kind]}
@@ -337,11 +392,16 @@ export function RevisionDiffView({ result, layout, oldLabel, newLabel, wrapLines
         </ul>
         <span className="rd_summary">{summarizeCounts(diff.counts)}</span>
       </div>
-      {layout === 'split' ? (
-        <SplitBody diff={diff} emphasis={emphasis} listLabel={listLabel} oldLabel={oldLabel} newLabel={newLabel} />
-      ) : (
-        <UnifiedBody diff={diff} emphasis={emphasis} listLabel={listLabel} />
-      )}
+      <DiffBody
+        diff={diff}
+        layout={layout}
+        emphasis={emphasis}
+        listLabel={`Differences from ${oldLabel} to ${newLabel}`}
+        oldLabel={oldLabel}
+        newLabel={newLabel}
+        showAll={showAll}
+        onShowAll={() => setShowAll(true)}
+      />
     </div>
   );
 }
