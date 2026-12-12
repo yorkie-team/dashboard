@@ -24,6 +24,9 @@ type PopoverContext = {
   onToggle: () => void;
   onOpen: () => void;
   onClose?: () => void;
+  closeOnItemClick: boolean;
+  // Which menu item should receive focus once the dropdown has rendered.
+  focusIntentRef: React.MutableRefObject<'first' | 'last' | 'selected' | null>;
 };
 
 export const [PopoverContextProvider, usePopoverContext] = createSafeContext<PopoverContext>(POPOVER_ERRORS.context);

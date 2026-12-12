@@ -185,3 +185,87 @@
     }
   }
 }
+
+.project_overview_page {
+  .usage_desc {
+    display: block;
+    margin-top: 4px;
+    @include mixins-lib.rfonts(12, 16, 400);
+    color: var(--gray-700);
+  }
+
+  .usage_status {
+    margin-top: variables.$spacing_16;
+    @include mixins-lib.rfonts(12, 16, 400);
+    color: var(--gray-700);
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  // While stats load, the numbers become skeleton bars instead of a dash.
+  .usage_list.is_loading .info_text {
+    display: block;
+    width: 48px;
+    height: 20px;
+    margin-top: 4px;
+    border-radius: 16px;
+    background: var(--gray-300);
+    color: transparent;
+  }
+
+  .chart_desc {
+    margin-bottom: variables.$spacing_8;
+    @include mixins-lib.rfonts(12, 16, 400);
+    color: var(--gray-700);
+  }
+
+  .chart_placeholder {
+    height: 100%;
+    border-radius: 4px;
+    background: var(--gray-100);
+  }
+
+  .overview_notice {
+    margin-top: variables.$spacing_32;
+    padding: variables.$spacing_24;
+    border: 1px solid var(--gray-400);
+    border-radius: 4px;
+    background-color: var(--gray-50);
+
+    @include mixins-lib.tabletStart() {
+      margin-right: variables.$spacing_32;
+      margin-left: variables.$spacing_32;
+    }
+
+    @include mixins-lib.mobileStart() {
+      margin-right: variables.$spacing_16;
+      margin-left: variables.$spacing_16;
+    }
+
+    &_title {
+      @include mixins-lib.rfonts(16, 24, 600);
+      color: var(--gray-900);
+    }
+
+    &_desc {
+      max-width: 65ch;
+      margin-top: 4px;
+      @include mixins-lib.rfonts(14, 20, 400);
+      color: var(--gray-700);
+    }
+
+    &_actions,
+    > .btn {
+      display: flex;
+      flex-wrap: wrap;
+      gap: variables.$spacing_8;
+      margin-top: variables.$spacing_16;
+
+      .btn {
+        margin: 0;
+      }
+    }
+  }
+}

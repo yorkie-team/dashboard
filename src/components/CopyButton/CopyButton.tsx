@@ -17,17 +17,35 @@
 import React from 'react';
 import { useClipboard } from 'hooks';
 
+/**
+ * `CopyButton` copies `value` to the clipboard and renders its children with
+ * the copy state. It also keeps a persistent, visually hidden live region so
+ * the result is announced to screen readers, even when the visible toast is
+ * rendered conditionally by the caller.
+ */
 export function CopyButton({
   children,
   timeout,
   value,
+  announcement = 'Copied to clipboard',
+  errorAnnouncement = 'Could not copy. Select the text and copy it manually.',
 }: {
-  children(payload: { copied: boolean; copy(): void }): React.ReactNode;
+  children(payload: { copied: boolean; copy(): void; error: Error | null }): React.ReactNode;
   timeout?: number;
   value: string;
+  announcement?: string;
+  errorAnnouncement?: string;
 }) {
   const clipboard = useClipboard({ timeout });
   const copy = () => clipboard.copy(value);
+  const message = clipboard.error ? errorAnnouncement : clipboard.copied ? announcement : '';
 
-  return <>{children({ copy, copied: clipboard.copied })}</>;
+  return (
+    <>
+      {children({ copy, copied: clipboard.copied, error: clipboard.error })}
+      <span className="blind" role="status" aria-live="polite">
+        {message}
+      </span>
+    </>
+  );
 }

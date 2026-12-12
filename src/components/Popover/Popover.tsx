@@ -25,6 +25,7 @@ export function Popover({
   defaultOpened,
   children,
   closeOnClickOutside = true,
+  closeOnItemClick = true,
   onChange,
   onOpen,
   onClose,
@@ -33,6 +34,8 @@ export function Popover({
   defaultOpened?: boolean;
   children: ReactNode;
   closeOnClickOutside?: boolean;
+  // Close after a menu item (role="menuitem*") inside the dropdown is clicked.
+  closeOnItemClick?: boolean;
   onChange?(opened: boolean): void;
   onOpen?: () => void;
   onClose?: () => void;
@@ -66,6 +69,7 @@ export function Popover({
 
   const targetRef = useRef<HTMLElement | null>(null);
   const dropdownRef = useRef<HTMLElement | null>(null);
+  const focusIntentRef = useRef<'first' | 'last' | 'selected' | null>(null);
 
   useOutsideClick(
     targetRef,
@@ -104,6 +108,8 @@ export function Popover({
         onToggle: _onToggle,
         onOpen: _onOpen,
         onClose: _onClose,
+        closeOnItemClick,
+        focusIntentRef,
       }}
     >
       {children}

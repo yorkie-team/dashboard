@@ -84,8 +84,8 @@ export const channelSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
-    builder.addCase(listChannelsAsync.pending, (state) => {
-      state.list.type = 'all';
+    builder.addCase(listChannelsAsync.pending, (state, action) => {
+      state.list.type = action.meta.arg.channelQuery ? 'search' : 'all';
       state.list.status = 'loading';
     });
     builder.addCase(listChannelsAsync.fulfilled, (state, action) => {

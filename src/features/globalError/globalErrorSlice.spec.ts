@@ -14,34 +14,109 @@
  * limitations under the License.
  */
 
-
 import { describe, expect, it } from 'vitest';
 import { RPCStatusCode } from 'api/types';
-import reducer, { setGlobalError } from './globalErrorSlice';
+import reducer, { setGlobalError, resetGlobalError } from './globalErrorSlice';
 
-const initial = { code: null, title: null, message: null };
+const initial = reducer(undefined, resetGlobalError());
 
 describe('globalErrorSlice', () => {
-  it('titles a missing item and drops the server code prefix', () => {
+  it('titles the failed action and keeps the raw message as a detail', () => {
     const state = reducer(
       initial,
-      setGlobalError({ statusCode: RPCStatusCode.NOT_FOUND, errorMessage: '[not_found] todo: document not found' }),
+      setGlobalError({
+        statusCode: RPCStatusCode.NOT_FOUND,
+        errorMessage: '[not_found] todo-list: document not found',
+        actionType: 'documents/getDocument',
+      }),
     );
+    expect(state.title).toBe("Couldn't load the document");
+    expect(state.message).toBe('It may have been deleted or renamed. Reload the page to see the current state.');
+    expect(state.detail).toBe('[not_found] todo-list: document not found');
+  });
+
+  it('falls back to a title per status code', () => {
+    const state = reducer(initial, setGlobalError({ statusCode: RPCStatusCode.NOT_FOUND, errorMessage: 'x' }));
     expect(state.title).toBe('Not found');
-    expect(state.message).toBe('todo: document not found');
   });
 
-  it('keeps a not-found message that has no prefix', () => {
+  it('explains an attached document by its server error code', () => {
     const state = reducer(
       initial,
-      setGlobalError({ statusCode: RPCStatusCode.NOT_FOUND, errorMessage: 'document not found' }),
+      setGlobalError({
+        statusCode: RPCStatusCode.FAILED_PRECONDITION,
+        errorMessage: '[failed_precondition] remove document Document (6b1d): document is attached',
+        errorCode: 'ErrDocumentAttached',
+        actionType: 'documents/removeDocumentByAdmin',
+      }),
     );
-    expect(state.message).toBe('document not found');
+    expect(state.title).toBe("Couldn't delete the document");
+    expect(state.message).toMatch(/still has this document attached/);
+    expect(state.detail).toMatch(/\(ErrDocumentAttached\)$/);
   });
 
-  it('leaves other errors as they were', () => {
+  it('explains a schema version that is still in use', () => {
+    const state = reducer(
+      initial,
+      setGlobalError({
+        statusCode: RPCStatusCode.INTERNAL,
+        errorMessage: '[internal] schema todo@3 is being used',
+        actionType: 'schemas/removeSchema',
+      }),
+    );
+    expect(state.title).toBe("Couldn't delete the schema version");
+    expect(state.message).toMatch(/uses this schema version/);
+  });
+
+  it('tells a non-member they have no access', () => {
+    const state = reducer(
+      initial,
+      setGlobalError({
+        statusCode: RPCStatusCode.NOT_FOUND,
+        errorMessage: '[not_found] find project member: project member not found',
+        errorCode: 'ErrMemberNotFound',
+      }),
+    );
+    expect(state.title).toBe('No access to this project');
+  });
+
+  it('does not blame the user when the member to change is already gone', () => {
+    const state = reducer(
+      initial,
+      setGlobalError({
+        statusCode: RPCStatusCode.NOT_FOUND,
+        errorMessage: '[not_found] find project member: project member not found',
+        errorCode: 'ErrMemberNotFound',
+        actionType: 'members/removeMember',
+      }),
+    );
+    expect(state.title).toBe("Couldn't remove the member");
+    expect(state.message).toBe('It may have been deleted or renamed. Reload the page to see the current state.');
+  });
+
+  it('titles a failed invite link', () => {
+    const state = reducer(
+      initial,
+      setGlobalError({
+        statusCode: RPCStatusCode.PERMISSION_DENIED,
+        errorMessage: 'x',
+        actionType: 'members/createInvite',
+      }),
+    );
+    expect(state.title).toBe("Couldn't create the invite link");
+  });
+
+  it('offers a reload only when the server is unreachable or slow', () => {
+    const unavailable = reducer(initial, setGlobalError({ statusCode: RPCStatusCode.UNAVAILABLE, errorMessage: 'x' }));
+    expect(unavailable.action).toBe('reload');
+    const invalid = reducer(initial, setGlobalError({ statusCode: RPCStatusCode.INVALID_ARGUMENT, errorMessage: 'x' }));
+    expect(invalid.action).toBeNull();
+  });
+
+  it('does not show raw text for unknown errors', () => {
     const state = reducer(initial, setGlobalError({ statusCode: null, errorMessage: '[internal] boom' }));
-    expect(state.title).toBe('Error');
-    expect(state.message).toBe('[internal] boom');
+    expect(state.title).toBe('Something went wrong');
+    expect(state.message).not.toContain('boom');
+    expect(state.detail).toBe('[internal] boom');
   });
 });

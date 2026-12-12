@@ -29,6 +29,7 @@ import {
   restoreRevision,
   RevisionSummary,
 } from 'api';
+import { handledError } from './handledError';
 
 export interface DocumentsState {
   list: {
@@ -38,10 +39,14 @@ export interface DocumentsState {
     hasPrevious: boolean;
     hasNext: boolean;
     status: 'idle' | 'loading' | 'failed';
+    // requestId is the latest list or search request. Results of older ones are dropped.
+    requestId: string | null;
   };
   detail: {
     document: DocumentSummary | null;
     status: 'idle' | 'loading' | 'failed';
+    // requestId is the latest document request. Results of older ones are dropped.
+    requestId: string | null;
   };
   revisions: {
     list: Array<RevisionSummary>;
@@ -62,10 +67,12 @@ const initialState: DocumentsState = {
     hasPrevious: false,
     hasNext: false,
     status: 'idle',
+    requestId: null,
   },
   detail: {
     document: null,
     status: 'idle',
+    requestId: null,
   },
   revisions: {
     list: [],
@@ -100,11 +107,11 @@ export const listDocumentsAsync = createAppThunk(
 
 export const getDocumentAsync = createAppThunk(
   'documents/getDocument',
-  async (params: { documentKey: string }): Promise<DocumentSummary> => {
+  handledError(async (params: { documentKey: string }): Promise<DocumentSummary> => {
     const { documentKey } = params;
     const document = await getDocument(documentKey);
     return document;
-  },
+  }),
 );
 
 export const searchDocumentsAsync = createAppThunk(
@@ -127,10 +134,10 @@ export const searchDocumentsAsync = createAppThunk(
 
 export const removeDocumentByAdminAsync = createAppThunk(
   'documents/removeDocumentByAdmin',
-  async (params: { documentKey: string; force: boolean }): Promise<void> => {
+  handledError(async (params: { documentKey: string; force: boolean }): Promise<void> => {
     const { documentKey, force } = params;
     await removeDocumentByAdmin(documentKey, force);
-  },
+  }),
 );
 
 export const compactDocumentAsync = createAppThunk(
@@ -172,10 +179,10 @@ export const getRevisionAsync = createAppThunk(
 
 export const restoreRevisionAsync = createAppThunk(
   'documents/restoreRevision',
-  async (params: { projectName: string; documentKey: string; revisionId: string }): Promise<void> => {
+  handledError(async (params: { projectName: string; documentKey: string; revisionId: string }): Promise<void> => {
     const { projectName, documentKey, revisionId } = params;
     await restoreRevision(projectName, documentKey, revisionId);
-  },
+  }),
 );
 
 export const getPaginationData = <T extends {}>(params: {
@@ -213,11 +220,13 @@ export const documentSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
-    builder.addCase(listDocumentsAsync.pending, (state) => {
+    builder.addCase(listDocumentsAsync.pending, (state, action) => {
       state.list.type = 'all';
       state.list.status = 'loading';
+      state.list.requestId = action.meta.requestId;
     });
     builder.addCase(listDocumentsAsync.fulfilled, (state, action) => {
+      if (action.meta.requestId !== state.list.requestId) return;
       const { data, hasPrevious, hasNext } = action.payload;
       state.list.status = 'idle';
       state.list.totalCount = null;
@@ -225,30 +234,37 @@ export const documentSlice = createSlice({
       state.list.hasNext = hasNext;
       state.list.hasPrevious = hasPrevious;
     });
-    builder.addCase(listDocumentsAsync.rejected, (state) => {
+    builder.addCase(listDocumentsAsync.rejected, (state, action) => {
+      if (action.meta.requestId !== state.list.requestId) return;
       state.list.status = 'failed';
     });
-    builder.addCase(searchDocumentsAsync.pending, (state) => {
+    builder.addCase(searchDocumentsAsync.pending, (state, action) => {
       state.list.type = 'search';
       state.list.status = 'loading';
+      state.list.requestId = action.meta.requestId;
     });
     builder.addCase(searchDocumentsAsync.fulfilled, (state, action) => {
+      if (action.meta.requestId !== state.list.requestId) return;
       const { totalCount, documents } = action.payload;
       state.list.status = 'idle';
       state.list.totalCount = totalCount;
       state.list.documents = documents;
     });
-    builder.addCase(searchDocumentsAsync.rejected, (state) => {
+    builder.addCase(searchDocumentsAsync.rejected, (state, action) => {
+      if (action.meta.requestId !== state.list.requestId) return;
       state.list.status = 'failed';
     });
-    builder.addCase(getDocumentAsync.pending, (state) => {
+    builder.addCase(getDocumentAsync.pending, (state, action) => {
       state.detail.status = 'loading';
+      state.detail.requestId = action.meta.requestId;
     });
     builder.addCase(getDocumentAsync.fulfilled, (state, action) => {
+      if (action.meta.requestId !== state.detail.requestId) return;
       state.detail.status = 'idle';
       state.detail.document = action.payload;
     });
-    builder.addCase(getDocumentAsync.rejected, (state) => {
+    builder.addCase(getDocumentAsync.rejected, (state, action) => {
+      if (action.meta.requestId !== state.detail.requestId) return;
       state.detail.status = 'failed';
     });
     builder.addCase(listRevisionsAsync.pending, (state, action) => {
@@ -270,9 +286,12 @@ export const documentSlice = createSlice({
         state.revisions.list = revisions;
       }
 
-      state.revisions.totalCount = totalCount;
+      // NOTE: The server may report the page length as totalCount, so a full
+      // page also means older revisions may exist.
+      state.revisions.totalCount = Math.max(totalCount, state.revisions.list.length);
       state.revisions.offset = state.revisions.list.length;
-      state.revisions.hasMore = state.revisions.list.length < totalCount;
+      state.revisions.hasMore =
+        state.revisions.list.length < totalCount || revisions.length >= action.meta.arg.pageSize;
     });
     builder.addCase(listRevisionsAsync.rejected, (state, action) => {
       const isAppend = action.meta.arg.append;

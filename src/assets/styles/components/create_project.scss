@@ -11,6 +11,22 @@
     border: none;
   }
 
+  // The visible label sits on its own row above the input.
+  .setting_name:has(> .create_project_label) {
+    flex-wrap: wrap;
+  }
+
+  &_label {
+    display: block;
+    flex: 0 0 100%;
+    @include mixins-lib.rfonts(14, 20, 600);
+    color: var(--gray-800);
+
+    & + .input_field_box {
+      margin-top: variables.$spacing_8;
+    }
+  }
+
   &_area {
     margin-top: variables.$spacing_32;
 

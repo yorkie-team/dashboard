@@ -19,15 +19,20 @@ import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 
 import { useAppDispatch, useAppSelector } from 'app/hooks';
 import { fetchMe, selectUsers } from 'features/users/usersSlice';
+import { readAuthState, safeRedirectPath } from 'features/users/authRedirect';
 
 export function PublicRoute() {
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useAppDispatch();
   const { isAuthenticated, fetchMe: fetchMeState } = useAppSelector(selectUsers);
 
   useEffect(() => {
+    // Once signed in, go back to the page that sent the user here, such as a
+    // deep link or an invite link, and replace the auth page in the history.
     if (isAuthenticated) {
-      navigate('/projects');
+      const { from } = readAuthState(location.state);
+      navigate(safeRedirectPath(from) ?? '/projects', { replace: true });
       return;
     }
 
@@ -35,7 +40,7 @@ export function PublicRoute() {
     if (fetchMeState.status === 'idle') {
       dispatch(fetchMe());
     }
-  }, [isAuthenticated, navigate, fetchMeState.status, dispatch]);
+  }, [isAuthenticated, navigate, location.state, fetchMeState.status, dispatch]);
 
   return <Outlet />;
 }

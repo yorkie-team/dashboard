@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-import { cloneElement } from 'react';
+import { cloneElement, KeyboardEvent, MouseEvent } from 'react';
 import { isElement } from 'utils';
+import { focusMenuItem } from '../Dropdown/Dropdown';
 import { usePopoverContext } from './Popover.context';
 
 export interface PopoverTargetProps {
@@ -29,10 +30,26 @@ export const PopoverTarget = ({ children, ...others }: PopoverTargetProps) => {
 
   const ctx = usePopoverContext();
   return cloneElement(children, {
+    // A trigger whose popup is not a menu, such as a dialog, can say so itself.
+    'aria-haspopup': children.props['aria-haspopup'] ?? 'menu',
     ...others,
     'aria-expanded': ctx.opened,
-    onClick: () => {
+    onClick: (e: MouseEvent) => {
+      // detail is 0 when the click comes from Enter or Space on the trigger.
+      ctx.focusIntentRef.current = !ctx.opened && e.detail === 0 ? 'selected' : null;
       ctx.onToggle();
+    },
+    onKeyDown: (e: KeyboardEvent) => {
+      children.props.onKeyDown && children.props.onKeyDown(e);
+      if (e.defaultPrevented || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+      e.preventDefault();
+      const position = e.key === 'ArrowDown' ? 'selected' : 'last';
+      if (ctx.opened) {
+        focusMenuItem(ctx.dropdownRef.current, position);
+        return;
+      }
+      ctx.focusIntentRef.current = position;
+      ctx.onOpen();
     },
     ref: ctx.targetRef,
   });

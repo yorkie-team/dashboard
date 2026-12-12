@@ -20,7 +20,7 @@
   &_title {
     display: block;
     padding: 4px variables.$spacing_16 variables.$spacing_8;
-    @include mixins-lib.rfonts(8, 12, 400);
+    @include mixins-lib.rfonts(12, 16, 400);
     color: var(--gray-500);
 
     &:not(:first-of-type) {
@@ -98,5 +98,57 @@
     & + #{$dropdown}_text {
       margin-left: 10px;
     }
+  }
+}
+
+// Project switcher in the header breadcrumb and the project title.
+.project_switcher {
+  &_list {
+    overflow-y: auto;
+    max-height: 320px;
+  }
+
+  .dropdown_menu[aria-current='true'] {
+    font-weight: 600;
+  }
+
+  .breadcrumb_text {
+    flex: 1 1 auto;
+  }
+
+  .dropdown_filter {
+    padding: 4px variables.$spacing_16 variables.$spacing_8;
+
+    &_input {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--gray-400);
+      border-radius: 4px;
+      box-sizing: border-box;
+      background-color: var(--gray-000);
+      color: var(--gray-900);
+      @include mixins-lib.rfonts(14, 20);
+
+      &::placeholder {
+        color: var(--gray-600);
+      }
+
+      &:focus {
+        border-color: var(--blue-0);
+        outline: none;
+      }
+
+      // Match the shared input focus ring.
+      &:focus-visible {
+        outline: 2px solid var(--gray-900);
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  .dropdown_empty {
+    padding: 14px variables.$spacing_16;
+    @include mixins-lib.rfonts(14, 20);
+    color: var(--gray-700);
   }
 }

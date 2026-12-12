@@ -85,6 +85,66 @@
     position: relative;
   }
 
+  // The list pages grow with their rows and scroll with the page instead of inside a fixed-height box.
+  .container:has(> .content > .document_list_area),
+  .container:has(> .content > .channel_list_area) {
+    height: auto;
+    min-height: calc(100vh - 112px);
+
+    @include mixins-lib.tabletStart() {
+      min-height: calc(100vh - 118px);
+    }
+  }
+
+  .document_list_area .document_table {
+    overflow-y: visible;
+    flex: none;
+
+    .thead {
+      position: sticky;
+      top: variables.$pcHeader;
+      z-index: 1;
+      background-color: var(--gray-000);
+
+      @include mixins-lib.tabletStart() {
+        position: static;
+      }
+    }
+  }
+
+  .selected_count {
+    align-self: center;
+    white-space: nowrap;
+    @include mixins-lib.rfonts(12, 16, 600);
+    color: var(--gray-800);
+  }
+
+  .list_status {
+    margin-top: variables.$spacing_16;
+    padding: 0 variables.$spacing_16;
+    @include mixins-lib.rfonts(14, 22, 400);
+    color: var(--gray-700);
+    overflow-wrap: anywhere;
+
+    @include mixins-lib.tabletStart() {
+      padding: 0;
+    }
+
+    p + p {
+      margin-top: 4px;
+    }
+  }
+
+  .btn_text {
+    padding: 0;
+    font: inherit;
+    font-weight: 600;
+    color: var(--gray-900);
+    text-decoration: underline;
+    text-decoration-color: var(--blue-0);
+    text-underline-offset: 3px;
+  }
+
   .document_detail_area {
     display: flex;
     flex-wrap: wrap;
@@ -166,10 +226,26 @@
 
   .placeholder_box {
     padding: 80px 20px;
+
+    .btn_box {
+      justify-content: center;
+      gap: variables.$spacing_8;
+      margin-top: variables.$spacing_16;
+    }
   }
 
   .pagination {
     margin-top: variables.$spacing_32;
+    padding-bottom: variables.$spacing_32;
+
+    .page_range {
+      display: block;
+      margin-bottom: 12px;
+      text-align: center;
+      @include mixins-lib.rfonts(12, 16, 400);
+      color: var(--gray-700);
+      font-variant-numeric: tabular-nums;
+    }
   }
 
   .schemas_header {
@@ -186,8 +262,9 @@
     }
   }
 
-  .schema_title_inner input {
-    font-size: 2rem;
+  .schema_title_inner .input_field_box {
+    flex: 1;
+    max-width: 360px;
   }
 
   .schema_form {
@@ -211,6 +288,78 @@
       @include mixins-lib.rfonts(12, 16);
       color: var(--gray-700);
     }
+    .schema_problems {
+      margin-top: variables.$spacing_8;
+    }
+    .schema_problem {
+      padding: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+    .schema_problem_list {
+      margin-top: 4px;
+      padding-left: 24px;
+      @include mixins-lib.rfonts(12, 16);
+      color: var(--red-ink);
+
+      li + li {
+        margin-top: 4px;
+      }
+    }
+  }
+
+  .schema_usage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: variables.$spacing_8;
+    margin-top: variables.$spacing_16;
+
+    code {
+      font-family: 'RobotoMono', Consolas, Monaco, 'Andale Mono', 'Ubuntu Mono', monospace;
+      color: var(--gray-900);
+      overflow-wrap: anywhere;
+    }
+    .schema_key {
+      padding: 2px 6px;
+      border: 1px solid var(--gray-300);
+      border-radius: 4px;
+      background: var(--gray-100);
+      @include mixins-lib.rfonts(13, 20, 500);
+    }
+    .schema_copy {
+      position: relative;
+      display: inline-flex;
+
+      .btn {
+        width: 28px;
+        height: 28px;
+        min-width: 0;
+        padding: 0;
+      }
+    }
+    .schema_usage_desc {
+      @include mixins-lib.rfonts(13, 20);
+      color: var(--gray-700);
+    }
+  }
+
+  .schema_version_date {
+    margin-left: variables.$spacing_8;
+    font-weight: 400;
+    color: var(--gray-700);
+  }
+
+  .schema_remove_error {
+    margin-top: variables.$spacing_16;
   }
 
   .cm-editor {
@@ -260,20 +409,40 @@
         margin-left: variables.$spacing_16;
         color: var(--gray-700);
       }
+
+      // Open toward the free side: the version button sits at the left of the header.
+      .dropdown {
+        right: auto;
+        left: 0;
+      }
     }
     .dropdown {
       top: 36px;
+      min-width: 220px;
       max-height: 400px;
       overflow: auto;
+
+      .dropdown_text {
+        white-space: nowrap;
+      }
+
+      // The detail pane's badge is a block chip; here it sits inline after the version.
+      .badge {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 0 4px;
+        font-size: 1.1rem;
+      }
     }
     .btn_area {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
+      gap: variables.$spacing_8 variables.$spacing_16;
     }
     .desc {
-      padding-left: variables.$spacing_16;
       @include mixins-lib.rfonts(14, 22, 400);
-      color: var(--red-ink);
+      color: var(--gray-700);
     }
   }
 
@@ -328,4 +497,22 @@
     opacity: 1;
     transform: translate(0, calc(-100% - 16px));
   }
+}
+
+// Inline result of a delete inside the document modals (rendered outside the page).
+.document_modal_error {
+  margin-top: variables.$spacing_16;
+  @include mixins-lib.rfonts(14, 20, 500);
+  color: var(--red-ink);
+  overflow-wrap: anywhere;
+}
+
+.delete_key_list {
+  overflow-y: auto;
+  max-height: 160px;
+  margin-top: variables.$spacing_16;
+  @include mixins-lib.rfonts(14, 22, 500);
+  color: var(--gray-800);
+  overflow-wrap: anywhere;
+  text-align: left;
 }

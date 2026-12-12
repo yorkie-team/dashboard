@@ -66,6 +66,30 @@
     }
   }
 
+  // Refresh sits at the end of the title row, left of the more-actions button.
+  .btn_refresh_box {
+    display: flex;
+    align-items: center;
+    gap: variables.$spacing_8;
+    margin-left: auto;
+    padding-left: variables.$spacing_16;
+
+    .date {
+      padding: 0;
+    }
+
+    // Keep the small button's own icon size over the header's 24px icon buttons.
+    .btn_small .icon {
+      width: 12px;
+      height: 12px;
+    }
+
+    @include mixins-lib.tabletStart() {
+      margin-left: 0;
+      padding: variables.$spacing_8 0 0;
+    }
+  }
+
   .title {
     @include mixins-lib.rfonts(20, 28, 600);
     color: var(--gray-800);

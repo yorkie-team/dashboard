@@ -49,7 +49,7 @@ describe('deleteUser.rejected', () => {
   it('asks to check the password when the server rejects it', () => {
     const result = rejectDelete(new RPCError(String(RPCStatusCode.UNAUTHENTICATED), 'rejected'));
 
-    expect(result.error).toEqual({ message: 'Please verify your account information and try again.' });
+    expect(result.error).toEqual({ message: 'Incorrect password.' });
     expect(result.isHandledError).toBe(true);
   });
 

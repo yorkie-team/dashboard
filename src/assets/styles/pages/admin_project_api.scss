@@ -43,9 +43,40 @@
 
   .title_box {
     .title {
-      @include mixins-lib.rfonts(24, 32, 500);
-      color: var(--gray-800);
+      @include mixins-lib.rfonts(24, 32, 600);
+      color: var(--gray-900);
     }
+  }
+
+  // Section headings sit one step below the page title.
+  .api_title .title_box .title {
+    @include mixins-lib.rfonts(18, 26, 600);
+    color: var(--gray-800);
+  }
+
+  .api_warning {
+    display: flex;
+    align-items: flex-start;
+    gap: variables.$spacing_8;
+    margin-top: variables.$spacing_16;
+    text-align: left;
+    padding: 12px variables.$spacing_16;
+    border: 1px solid var(--orange-0);
+    border-radius: 4px;
+    @include mixins-lib.rfonts(14, 20, 500);
+    color: var(--gray-900);
+
+    .icon {
+      flex-shrink: 0;
+      width: 16px;
+      height: 16px;
+      margin-top: 2px;
+      color: var(--orange-0);
+    }
+  }
+
+  .btn_area .btn + .btn {
+    margin-left: variables.$spacing_8;
   }
 
   .api_title {

@@ -59,8 +59,8 @@ export function SchemaList({ isDetailOpen = false }: { isDetailOpen?: boolean })
         {!isDetailOpen && (
           <div className="thead">
             <span className="th id">Name</span>
-            <span className="th updated">Created</span>
-            <span className="th version">Version</span>
+            <span className="th updated">Updated</span>
+            <span className="th version">Latest version</span>
           </div>
         )}
         {status === 'loading' && (
@@ -123,7 +123,7 @@ export function SchemaList({ isDetailOpen = false }: { isDetailOpen?: boolean })
                             `MMM d${new Date().getFullYear() === fromUnixTime(createdAt).getFullYear() ? '' : ', yyyy'}, ${use24HourClock ? 'HH:mm' : 'h:mm a'}`,
                           )}
                         </span>
-                        <span className="td connections">{version}</span>
+                        <span className="td connections">v{version}</span>
                       </>
                     )}
                   </Link>

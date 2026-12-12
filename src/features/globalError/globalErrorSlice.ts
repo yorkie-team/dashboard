@@ -16,56 +16,39 @@
 
 import { PayloadAction, createSlice } from '@reduxjs/toolkit';
 import { RootState } from 'app/store';
-import { RPCStatusCode } from 'api/types';
+import { describeError, ErrorAction, ErrorInput } from './errorCopy';
 
 export interface GlobalErrorState {
   code: number | null;
   title: string | null;
   message: string | null;
+  action: ErrorAction;
+  // detail is the raw server message, shown collapsed for developers.
+  detail: string | null;
 }
 
 const initialState: GlobalErrorState = {
   code: null,
   title: null,
   message: null,
+  action: null,
+  detail: null,
 };
 
 export const globalErrorSlice = createSlice({
   name: 'globalError',
   initialState,
   reducers: {
-    setGlobalError: (state, action: PayloadAction<{ statusCode: number | null; errorMessage: string }>) => {
-      const { statusCode, errorMessage } = action.payload;
+    setGlobalError: (state, action: PayloadAction<ErrorInput>) => {
+      const { statusCode, errorMessage, errorCode } = action.payload;
+      const copy = describeError(action.payload);
       state.code = statusCode;
-      switch (statusCode) {
-        case RPCStatusCode.DEADLINE_EXCEEDED:
-          state.title = 'Request timed out';
-          state.message = 'This request takes too long to process.';
-          break;
-        case RPCStatusCode.UNAUTHENTICATED:
-          state.title = 'Authentication failed';
-          state.message = 'You do not have permission to access or your session has timed out. Please sign in.';
-          break;
-        case RPCStatusCode.PERMISSION_DENIED:
-          state.title = 'Permission denied';
-          state.message = 'Your role in this project does not allow this action. Ask a project owner or admin.';
-          break;
-        case RPCStatusCode.NOT_FOUND:
-          // The server prefixes its message with the code, e.g. "[not_found] key: document not found".
-          state.title = 'Not found';
-          state.message = errorMessage.replace(/^\[[a-z_]+\]\s*/i, '');
-          break;
-        default:
-          state.title = 'Error';
-          state.message = errorMessage;
-          break;
-      }
+      state.title = copy.title;
+      state.message = copy.message;
+      state.action = copy.action;
+      state.detail = [errorMessage, errorCode && `(${errorCode})`].filter(Boolean).join(' ') || null;
     },
-    resetGlobalError: (state) => {
-      state.code = null;
-      state.title = null;
-      state.message = null;
-    },
+    resetGlobalError: () => initialState,
   },
 });
 

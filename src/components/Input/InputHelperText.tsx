@@ -18,10 +18,12 @@ import { useState, useEffect } from 'react';
 import { Icon } from 'components';
 
 export function InputHelperText({
+  id,
   state,
   message,
   onSuccessEnd,
 }: {
+  id?: string;
   state: 'success' | 'error' | null;
   message: string;
   onSuccessEnd?: () => void;
@@ -45,7 +47,12 @@ export function InputHelperText({
   }
 
   return (
-    <div className="input_guide">
+    // Errors are announced as soon as they appear; success messages politely.
+    <div
+      id={id}
+      className="input_guide"
+      role={state === 'error' ? 'alert' : state === 'success' ? 'status' : undefined}
+    >
       {state && <Icon type="input" />}
       <p className="input_guide_desc">{message}</p>
     </div>

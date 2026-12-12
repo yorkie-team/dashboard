@@ -30,6 +30,11 @@ import {
 import { Icon, Button, CodeBlock, Modal } from 'components';
 import { useClipboard } from 'hooks';
 import { formatYSON } from 'utils';
+import { getErrorMessage } from './handledError';
+
+// Keep in step with VIRTUALIZE_MIN_LENGTH in CodeBlock.tsx. Above it, the
+// snapshot renders one line per row, so lines cannot wrap.
+const VIRTUALIZE_MIN_LENGTH = 100 * 1024;
 
 export function DocumentHistory() {
   const dispatch = useAppDispatch();
@@ -43,6 +48,8 @@ export function DocumentHistory() {
   const [selectedRevisionId, setSelectedRevisionId] = useState<string | null>(null);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [wrapLines, setWrapLines] = useState(true);
   // True once the first list request for this document has finished, so an empty list means "none", not "loading".
   const [hasLoaded, setHasLoaded] = useState(false);
   const clipboard = useClipboard();
@@ -114,6 +121,7 @@ export function DocumentHistory() {
   };
 
   const handleRestoreClick = () => {
+    setRestoreError(null);
     setShowRestoreModal(true);
   };
 
@@ -121,26 +129,27 @@ export function DocumentHistory() {
     if (!selectedRevision || !currentProject) return;
 
     setIsRestoring(true);
-    try {
-      await dispatch(
-        restoreRevisionAsync({
-          projectName: currentProject.name,
-          documentKey,
-          revisionId: selectedRevision.id,
-        }),
-      ).unwrap();
-
-      alert(`Successfully restored to revision ${selectedRevision.label || selectedRevision.id}`);
-      setShowRestoreModal(false);
-      navigate('..', { relative: 'path' });
-    } catch (error) {
-      alert('Failed to restore revision. Please try again.');
-    } finally {
-      setIsRestoring(false);
+    setRestoreError(null);
+    const result = await dispatch(
+      restoreRevisionAsync({
+        projectName: currentProject.name,
+        documentKey,
+        revisionId: selectedRevision.id,
+      }),
+    );
+    setIsRestoring(false);
+    if (restoreRevisionAsync.rejected.match(result)) {
+      setRestoreError(`Could not restore this revision: ${getErrorMessage(result.payload)}. Try again.`);
+      return;
     }
+    setShowRestoreModal(false);
+    navigate('..', { relative: 'path' });
   };
 
   const selectedIndex = list.findIndex((rev) => rev.id === selectedRevisionId);
+  // Revisions are listed newest first. The absolute number is known only when the server reports the real total.
+  const isTotalKnown = totalCount > list.length || !hasMore;
+  const revisionNumber = isTotalKnown && selectedIndex >= 0 ? totalCount - selectedIndex : null;
 
   const loadMoreRevisions = () => {
     if (!currentProject || !hasMore || isLoadingMore) return;
@@ -165,6 +174,9 @@ export function DocumentHistory() {
     }
   }, [selectedIndex, list.length, hasMore, isLoadingMore]);
 
+  const snapshotYSON = selectedRevision ? getSnapshotYSON() : '';
+  const canWrap = snapshotYSON.length <= VIRTUALIZE_MIN_LENGTH;
+
   return (
     <div className="detail_content" style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <div className="document_header">
@@ -174,6 +186,7 @@ export function DocumentHistory() {
           </Link>
           <div className="title_inner">
             <strong className="title">{documentKey} - History</strong>
+            {revisionNumber !== null && <span className="date">Revision {revisionNumber}</span>}
           </div>
         </div>
       </div>
@@ -184,17 +197,25 @@ export function DocumentHistory() {
           <div className="revision_title">
             {selectedRevision && (
               <>
-                Revision {selectedRevision.label && ` - ${selectedRevision.label}`}
+                Revision{revisionNumber !== null && ` ${revisionNumber}`}
+                {selectedRevision.label && `${revisionNumber !== null ? ' -' : ''} ${selectedRevision.label}`}
                 <span className="revision_date">
                   {format(fromUnixTime(selectedRevision.createdAt), `MMM d, ${use24HourClock ? 'HH:mm' : 'h:mm a'}`)}
                 </span>
               </>
             )}
           </div>
-          <div className="revision_count">
+          <div className="revision_count" aria-live="polite">
             {selectedIndex >= 0 && `${selectedIndex + 1} of ${list.length}`}
-            {hasMore && ` (${list.length}/${totalCount} loaded)`}
-            {isLoadingMore && <span className="loading_more"> Loading...</span>}
+            {hasMore &&
+              (totalCount > list.length
+                ? ` · ${list.length} of ${totalCount} loaded`
+                : ` · newest ${list.length} loaded`)}
+            {hasMore && (
+              <button type="button" className="btn_load_older" onClick={loadMoreRevisions} disabled={isLoadingMore}>
+                {isLoadingMore ? 'Loading…' : 'Load older'}
+              </button>
+            )}
           </div>
         </div>
 
@@ -230,12 +251,15 @@ export function DocumentHistory() {
                   handleRevisionClick(list[idx].id);
                 }}
               />
-              <div className="slider_labels">
+              <div className="slider_labels" aria-hidden="true">
                 {list.length > 0 && (
                   <>
-                    <span>{list[0].label && `(${list[0].label})`}</span>
+                    <span>Newest{list[0].label && ` (${list[0].label})`}</span>
                     {list.length > 1 && (
-                      <span>{list[list.length - 1].label && `(${list[list.length - 1].label})`}</span>
+                      <span>
+                        {hasMore ? 'Oldest loaded' : 'Oldest'}
+                        {list[list.length - 1].label && ` (${list[list.length - 1].label})`}
+                      </span>
                     )}
                   </>
                 )}
@@ -267,11 +291,22 @@ export function DocumentHistory() {
             {selectedRevision && (
               <>
                 <Button
+                  color="toggle"
+                  size="sm"
+                  isActive={wrapLines && canWrap}
+                  disabled={!canWrap}
+                  title={canWrap ? undefined : 'Large snapshots show one line per row, so lines cannot wrap'}
+                  onClick={() => setWrapLines((prev) => !prev)}
+                >
+                  Wrap lines
+                </Button>
+                <Button
                   onClick={() => clipboard.copy(getSnapshotYSON())}
                   icon={clipboard.copied ? <Icon type="check" /> : <Icon type="copy" />}
                   color="toggle"
                   outline
                   title={clipboard.copied ? 'Copied!' : 'Copy snapshot'}
+                  aria-label={clipboard.copied ? 'Snapshot copied' : 'Copy snapshot'}
                 />
                 <Button
                   onClick={handleRestoreClick}
@@ -285,14 +320,17 @@ export function DocumentHistory() {
             )}
           </div>
         </div>
-        <div className="codeblock" style={{ flex: 1, overflow: 'auto', position: 'relative', minHeight: 0 }}>
+        <div
+          className={`codeblock${wrapLines ? ' is_wrap' : ''}`}
+          style={{ flex: 1, overflow: 'auto', position: 'relative', minHeight: 0 }}
+        >
           {status === 'loading' && (
             <div className="loading_overlay">
               <div className="loading_text">Loading...</div>
             </div>
           )}
           {selectedRevision ? (
-            <CodeBlock.Code code={getSnapshotYSON()} language="json" withLineNumbers />
+            <CodeBlock.Code code={snapshotYSON} language="json" withLineNumbers />
           ) : (
             <div className="empty_state">
               {list.length > 0
@@ -327,6 +365,11 @@ export function DocumentHistory() {
                   )}
               </strong>
             </Modal.Description>
+            {restoreError && (
+              <p className="restore_error" role="alert">
+                {restoreError}
+              </p>
+            )}
           </Modal.Content>
           <Modal.Bottom>
             <Button.Box fullWidth>
@@ -472,6 +515,38 @@ export function DocumentHistory() {
           color: var(--gray-700);
         }
         
+        .btn_load_older {
+          margin-left: 8px;
+          padding: 0;
+          font-size: 12px;
+          font-weight: 600;
+          color: var(--gray-900);
+          text-decoration: underline;
+          text-decoration-color: var(--blue-0);
+          text-underline-offset: 3px;
+        }
+
+        .btn_load_older:disabled {
+          color: var(--gray-700);
+          text-decoration: none;
+        }
+
+        .restore_error {
+          margin-top: 12px;
+          font-size: 13px;
+          color: var(--red-ink);
+        }
+
+        /* Long values wrap instead of scrolling sideways. Virtualized (very large) snapshots keep one line per row. */
+        .codeblock.is_wrap .prism-code:not(.is_virtualized) {
+          width: 100%;
+        }
+
+        .codeblock.is_wrap .prism-code:not(.is_virtualized) .token {
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+        }
+
         .empty_state {
           padding: 20px;
           text-align: center;

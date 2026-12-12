@@ -20,6 +20,7 @@ import * as api from 'api';
 import { User, RPCStatusCode, RPCError, AuthProviders } from 'api/types';
 import { fallbackAuthProviders } from './authProviders';
 import { RootState } from 'app/store';
+import { LogoutReason } from './authRedirect';
 
 export interface UsersState {
   isAuthenticated: boolean;
@@ -41,6 +42,7 @@ export interface UsersState {
   };
   logout: {
     isSuccess: boolean;
+    reason: LogoutReason;
   };
   signup: {
     isSuccess: boolean;
@@ -70,8 +72,14 @@ export interface UsersState {
 }
 
 function isDarkMode(): boolean {
-  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  return (
+    typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+  );
 }
+
+// A first visit, with no theme saved, follows the theme of the system.
+const savedTheme = localStorage.getItem('theme');
+const useSystemTheme = savedTheme === null || savedTheme === 'system';
 
 type ErrorDetails = {
   target: keyof SignupFields;
@@ -115,6 +123,7 @@ const initialState: UsersState = {
   },
   logout: {
     isSuccess: false,
+    reason: 'signed-out',
   },
   deleteAccount: {
     isSuccess: false,
@@ -133,9 +142,8 @@ const initialState: UsersState = {
   },
   preferences: {
     theme: {
-      useSystem: localStorage.getItem('theme') === 'system',
-      darkMode:
-        (localStorage.getItem('theme') === 'system' && isDarkMode()) || localStorage.getItem('theme') === 'dark',
+      useSystem: useSystemTheme,
+      darkMode: (useSystemTheme && isDarkMode()) || savedTheme === 'dark',
     },
     use24HourClock: localStorage.getItem('clock') === '24',
   },
@@ -166,7 +174,8 @@ export const loginUser = createAppThunk<User, LoginFields>('users/login', async 
   return user!;
 });
 
-export const logoutUser = createAppThunk<void, void>('users/logout', async () => {
+// logoutUser signs the user out. The reason is told on the login page.
+export const logoutUser = createAppThunk<void, LogoutReason | void>('users/logout', async () => {
   await api.logOut();
 });
 
@@ -191,6 +200,10 @@ export const usersSlice = createSlice({
   reducers: {
     setIsAuthenticated: (state, action: PayloadAction<boolean>) => {
       state.isAuthenticated = action.payload;
+    },
+    resetDeleteAccountState: (state) => {
+      state.deleteAccount.status = 'idle';
+      state.deleteAccount.error = null;
     },
     resetSignupState: (state) => {
       state.signup.isSuccess = false;
@@ -274,8 +287,9 @@ export const usersSlice = createSlice({
         action.meta.isHandledError = true;
       }
     });
-    builder.addCase(logoutUser.fulfilled, (state) => {
+    builder.addCase(logoutUser.fulfilled, (state, action) => {
       state.logout.isSuccess = true;
+      state.logout.reason = action.meta.arg || 'signed-out';
       state.isAuthenticated = false;
       state.username = '';
       state.login.status = 'idle';
@@ -330,6 +344,7 @@ export const usersSlice = createSlice({
     });
     builder.addCase(changePassword.pending, (state) => {
       state.changePassword.status = 'loading';
+      state.changePassword.error = null;
     });
     builder.addCase(changePassword.rejected, (state, action) => {
       state.changePassword.status = 'failed';
@@ -374,7 +389,7 @@ export const usersSlice = createSlice({
       const statusCode = Number(error.code);
       if (statusCode === RPCStatusCode.NOT_FOUND || statusCode === RPCStatusCode.UNAUTHENTICATED) {
         state.deleteAccount.error = {
-          message: 'Please verify your account information and try again.',
+          message: 'Incorrect password.',
         };
         action.meta.isHandledError = true;
         return;
@@ -392,6 +407,7 @@ export const usersSlice = createSlice({
 
 export const {
   setIsAuthenticated,
+  resetDeleteAccountState,
   resetSignupState,
   toggleUseSystemTheme,
   toggleUseDarkTheme,

@@ -14,21 +14,37 @@
  * limitations under the License.
  */
 
-import { useEffect } from 'react';
-import { Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { Outlet, useHref, useNavigate, useLocation } from 'react-router-dom';
 
 import { useAppSelector, useAppDispatch } from 'app/hooks';
 import { fetchMe, selectUsers } from 'features/users/usersSlice';
+import { AuthLocationState, LOGIN_NOTICE_PARAM } from 'features/users/authRedirect';
 
 export function PrivateRoute() {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const location = useLocation();
+  const loginHref = useHref('/login');
   const { isAuthenticated, logout, fetchMe: fetchMeState } = useAppSelector(selectUsers);
 
+  // A user who was signed in and is not anymore, without signing out, lost
+  // the session: the server rejected a request as unauthenticated.
+  const wasAuthenticated = useRef(isAuthenticated);
+  const sessionExpired = useRef(false);
   useEffect(() => {
+    if (wasAuthenticated.current && !isAuthenticated && !logout.isSuccess) {
+      sessionExpired.current = true;
+    }
+    wasAuthenticated.current = isAuthenticated;
+  }, [isAuthenticated, logout.isSuccess]);
+
+  useEffect(() => {
+    // Signing out reloads the login page, which drops the data of the
+    // session from the store, and tells the user why they were signed out.
     if (logout.isSuccess) {
-      window.location.href = `${import.meta.env.VITE_SERVICE_URL}`;
+      const params = new URLSearchParams({ [LOGIN_NOTICE_PARAM]: logout.reason });
+      window.location.assign(`${loginHref}?${params}`);
       return;
     }
 
@@ -36,9 +52,11 @@ export function PrivateRoute() {
     if (!isAuthenticated && fetchMeState.status === 'idle') {
       dispatch(fetchMe());
     } else if (!isAuthenticated && fetchMeState.status === 'failed') {
-      navigate('/login', { state: { from: `${location.pathname}${location.search}${location.hash}` } });
+      const state: AuthLocationState = { from: `${location.pathname}${location.search}${location.hash}` };
+      if (sessionExpired.current) state.notice = 'session-expired';
+      navigate('/login', { replace: true, state });
     }
-  }, [dispatch, navigate, location, isAuthenticated, logout.isSuccess, fetchMeState.status]);
+  }, [dispatch, navigate, location, loginHref, isAuthenticated, logout, fetchMeState.status]);
 
   return <Outlet />;
 }

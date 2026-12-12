@@ -14,12 +14,18 @@
  * limitations under the License.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from 'app/hooks';
 import { acceptInviteAsync, resetAcceptInviteStatus, selectAcceptInviteStatus } from 'features/members/membersSlice';
+import { listProjectsAsync, resetProjectsInitialized } from 'features/projects/projectsSlice';
 import { Button } from 'components';
 import { PageTemplate } from './PageTemplate';
+
+// formatRole turns a role of the server, such as "member", into a label.
+function formatRole(role: string): string {
+  return role ? role.charAt(0).toUpperCase() + role.slice(1) : 'Member';
+}
 
 export function AcceptInvitePage() {
   const dispatch = useAppDispatch();
@@ -34,6 +40,32 @@ export function AcceptInvitePage() {
     if (!token) return;
     dispatch(acceptInviteAsync({ token }));
   }, [dispatch, token]);
+
+  // The accepted membership names the project only by its ID. The projects of
+  // the user, which now include it, give its name to show and to link to. The
+  // same list refreshes the project switchers, which may hold an older one.
+  const member = status.member;
+  const [project, setProject] = useState<{ status: 'loading' | 'done'; name: string | null }>({
+    status: 'loading',
+    name: null,
+  });
+  useEffect(() => {
+    if (!member) return;
+    let cancelled = false;
+    setProject({ status: 'loading', name: null });
+    // Resetting first lets the refresh run even if a list request is already in flight.
+    dispatch(resetProjectsInitialized());
+    dispatch(listProjectsAsync())
+      .unwrap()
+      .then((projects) => projects.find((p) => p.id === member.projectId)?.name ?? null)
+      .catch(() => null)
+      .then((name) => {
+        if (!cancelled) setProject({ status: 'done', name });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dispatch, member]);
 
   return (
     <PageTemplate className="invite_accept_page">
@@ -61,11 +93,35 @@ export function AcceptInvitePage() {
           </>
         )}
 
-        {token && status.isSuccess && (
+        {token && status.isSuccess && project.status === 'loading' && (
           <>
             <strong className="title">Invite accepted</strong>
-            <p className="desc">You have been added as a project member.</p>
-            <Button onClick={() => navigate('/projects')}>Go to Projects</Button>
+            <p className="desc">Loading the project…</p>
+          </>
+        )}
+
+        {token && status.isSuccess && project.status === 'done' && (
+          <>
+            <strong className="title" role="status">
+              {project.name ? (
+                <>
+                  You joined <span className="project_name">{project.name}</span> as {formatRole(member?.role ?? '')}
+                </>
+              ) : (
+                <>You joined the project as {formatRole(member?.role ?? '')}</>
+              )}
+            </strong>
+            <p className="desc">The project is now in your project list.</p>
+            <Button.Box>
+              {project.name && (
+                <Button as="link" href={`/projects/${encodeURIComponent(project.name)}`} color="primary">
+                  Open project
+                </Button>
+              )}
+              <Button as="link" href="/projects" color={project.name ? 'default' : 'primary'} outline={!!project.name}>
+                Go to Projects
+              </Button>
+            </Button.Box>
           </>
         )}
       </div>

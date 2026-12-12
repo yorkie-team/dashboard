@@ -40,6 +40,45 @@
     }
   }
 
+  // Anchor jumps land below the sticky header and tab bar instead of under them.
+  .section {
+    scroll-margin-top: 136px;
+  }
+
+  // Compact section menu; replaces the side navigator below desktop width.
+  .setting_jump_menu {
+    display: none;
+
+    @include mixins-lib.tabletStart() {
+      display: block;
+      padding-top: variables.$spacing_24;
+    }
+  }
+
+  .setting_jump_list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: variables.$spacing_8;
+  }
+
+  .setting_jump_item {
+    display: inline-block;
+    padding: 6px 12px;
+    border: 1px solid var(--gray-300);
+    border-radius: 4px;
+    @include mixins-lib.rfonts(13, 18, 500);
+    color: var(--gray-800);
+
+    .darkmode & {
+      border-color: var(--gray-600);
+    }
+
+    &:hover {
+      border-color: var(--gray-400);
+      background-color: var(--gray-50);
+    }
+  }
+
   .box_right {
     @include mixins-lib.tabletStart() {
       width: 100%;
@@ -175,6 +214,8 @@
     justify-content: center;
 
     .guide {
+      // Keep descriptions under ~80 characters per line; ch is wider than an average letter.
+      max-width: 62ch;
       margin-top: variables.$spacing_8;
       @include mixins-lib.rfonts(13, 18, 400);
       color: var(--gray-700);
@@ -245,6 +286,45 @@
       @include mixins-lib.mobileStart() {
         min-width: auto;
       }
+    }
+  }
+
+  // Shown next to Cancel/Save when a field holds an edit that is not saved yet.
+  .input_unsaved {
+    align-self: center;
+    margin-right: variables.$spacing_8;
+    @include mixins-lib.rfonts(12, 16, 500);
+    color: var(--gray-800);
+  }
+
+  .setting_input_unit {
+    margin-top: variables.$spacing_8;
+    @include mixins-lib.rfonts(12, 16, 400);
+    color: var(--gray-700);
+    font-variant-numeric: tabular-nums;
+
+    .darkmode & {
+      color: var(--gray-400);
+    }
+  }
+
+  .setting_inline_warning {
+    display: flex;
+    align-items: flex-start;
+    gap: variables.$spacing_8;
+    max-width: 62ch;
+    margin-top: variables.$spacing_16;
+    padding: variables.$spacing_8 12px;
+    border: 1px solid var(--gray-300);
+    border-radius: 8px;
+    background: var(--gray-100);
+    @include mixins-lib.rfonts(13, 18, 400);
+    color: var(--gray-800);
+
+    svg {
+      flex-shrink: 0;
+      width: 16px;
+      height: 16px;
     }
   }
 
@@ -417,6 +497,31 @@
       .col_actions {
         width: 20%;
         min-width: 100px;
+      }
+
+      // On phones, drop the invite date and tighten the cells so Remove stays in view
+      // instead of behind a horizontal scroll.
+      @include mixins-lib.mobileStart() {
+        th,
+        td {
+          padding: 12px variables.$spacing_8;
+        }
+
+        .col_username,
+        .col_role,
+        .col_actions {
+          width: auto;
+          min-width: 0;
+        }
+
+        .col_date {
+          display: none;
+        }
+
+        .member_username {
+          flex-wrap: wrap;
+          word-break: break-all;
+        }
       }
 
       .member_username {

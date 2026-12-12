@@ -548,7 +548,7 @@
     border-radius: 50%;
     background-color: var(--gray-600);
     transition:
-      transform cubic-bezier(0.98, 0.02, 0.3, 1.52) 0.3s,
+      transform cubic-bezier(0.22, 1, 0.36, 1) 0.2s,
       background-color 0.2s;
 
     svg {
@@ -640,7 +640,7 @@
     border-radius: 50%;
     background-color: var(--blue-0);
     transform: scale(0);
-    transition: transform cubic-bezier(0.98, 0.02, 0.3, 1.52) 0.3s;
+    transition: transform cubic-bezier(0.22, 1, 0.36, 1) 0.2s;
   }
 
   .label {
@@ -729,8 +729,8 @@
       transform: scale(0.7);
       opacity: 0;
       transition:
-        transform cubic-bezier(0.98, 0.02, 0.3, 1.52) 0.2s 0.1s,
-        opacity cubic-bezier(0.98, 0.02, 0.3, 1.52) 0.2s 0.1s;
+        transform cubic-bezier(0.22, 1, 0.36, 1) 0.2s 0.1s,
+        opacity cubic-bezier(0.22, 1, 0.36, 1) 0.2s 0.1s;
 
       svg {
         display: block;

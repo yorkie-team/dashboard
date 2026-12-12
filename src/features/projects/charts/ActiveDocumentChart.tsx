@@ -9,9 +9,9 @@ interface DocumentChartProps {
 export function ActiveDocumentChart({ stats, range }: DocumentChartProps) {
   return (
     <UsageChart
-      title="Active Documents"
-      details=""
-      count={stats?.activeDocumentsCount || 0}
+      title="Active documents"
+      details="Unique documents with activity in the period"
+      count={stats?.activeDocumentsCount}
       data={stats?.activeDocuments || []}
       range={range}
       dataKey="documents"

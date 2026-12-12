@@ -16,7 +16,7 @@
 
 import { useCallback, useState } from 'react';
 import { Button, Icon, Modal, InputTextBox } from 'components';
-import { deleteUser, logoutUser, selectUsers } from './usersSlice';
+import { deleteUser, logoutUser, resetDeleteAccountState, selectUsers } from './usersSlice';
 import { useAppDispatch, useAppSelector } from 'app/hooks';
 
 export function DangerZone() {
@@ -28,20 +28,34 @@ export function DangerZone() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
+  const [isPasswordMissing, setIsPasswordMissing] = useState(false);
   const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setInputValue(event.target.value);
+    setIsPasswordMissing(false);
   };
   const handleSubmit = useCallback(
     async (event: React.FormEvent<HTMLFormElement>) => {
       event.preventDefault();
+      if (!inputValue) {
+        setIsPasswordMissing(true);
+        return;
+      }
       const result = await dispatch(deleteUser({ username, password: inputValue }));
       setInputValue('');
       // Stay signed in when the deletion fails, so the modal can show why.
       if (!deleteUser.fulfilled.match(result)) return;
-      await dispatch(logoutUser());
+      await dispatch(logoutUser('account-deleted'));
     },
     [dispatch, username, inputValue],
   );
+  const openModal = () => {
+    // Start each attempt clean: the error of a previous attempt is stale.
+    dispatch(resetDeleteAccountState());
+    setInputValue('');
+    setIsPasswordMissing(false);
+    setIsModalOpen(true);
+  };
+  const helperText = isPasswordMissing ? 'Password is required' : error?.message;
 
   return (
     <div className="setting_box" id="danger">
@@ -57,15 +71,7 @@ export function DangerZone() {
             There is no going back. Please continue with caution.
           </p>
           <div className="btn_box">
-            <Button
-              icon={<Icon type="close" />}
-              color="danger"
-              outline
-              onClick={() => {
-                setInputValue('');
-                setIsModalOpen(true);
-              }}
-            >
+            <Button icon={<Icon type="close" />} color="danger" outline onClick={openModal}>
               Delete Account
             </Button>
           </div>
@@ -91,8 +97,8 @@ export function DangerZone() {
                 blindLabel
                 autoFocus
                 autoComplete="new-password"
-                state={error ? 'error' : 'normal'}
-                helperText={error?.message}
+                state={helperText ? 'error' : 'normal'}
+                helperText={helperText}
                 value={inputValue}
                 onChange={handleChange}
                 placeholder="Current password"

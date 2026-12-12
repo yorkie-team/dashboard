@@ -326,6 +326,7 @@ export async function getProjectStats(range: keyof typeof DATE_RANGE_OPTIONS): P
     sessions: sessions,
     peakSessionsPerChannelCount: Number(res.peakSessionsPerChannelCount),
     peakSessionsPerChannel: peakSessionsPerChannel,
+    statsUpdatedAt: converter.fromStatsUpdatedAt(res.statsUpdatedAt),
   };
 }
 

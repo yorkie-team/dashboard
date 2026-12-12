@@ -19,7 +19,7 @@
 // @ts-nocheck
 
 import type { BinaryReadOptions, FieldList, JsonReadOptions, JsonValue, PartialMessage, PlainMessage } from "@bufbuild/protobuf";
-import { Message, proto3, protoInt64 } from "@bufbuild/protobuf";
+import { Message, proto3, protoInt64, Timestamp } from "@bufbuild/protobuf";
 import { Change, ChannelSummary, DocumentSummary, Member, MetricPoint, Project, RevisionSummary, Rule, Schema, UpdatableProjectFields, User, VersionVector } from "./resources_pb";
 
 /**
@@ -978,6 +978,11 @@ export class GetProjectStatsResponse extends Message<GetProjectStatsResponse> {
    */
   activeClients: MetricPoint[] = [];
 
+  /**
+   * @generated from field: google.protobuf.Timestamp stats_updated_at = 16;
+   */
+  statsUpdatedAt?: Timestamp;
+
   constructor(data?: PartialMessage<GetProjectStatsResponse>) {
     super();
     proto3.util.initPartial(data, this);
@@ -1001,6 +1006,7 @@ export class GetProjectStatsResponse extends Message<GetProjectStatsResponse> {
     { no: 13, name: "active_documents", kind: "message", T: MetricPoint, repeated: true },
     { no: 14, name: "active_clients_count", kind: "scalar", T: 5 /* ScalarType.INT32 */ },
     { no: 15, name: "active_clients", kind: "message", T: MetricPoint, repeated: true },
+    { no: 16, name: "stats_updated_at", kind: "message", T: Timestamp },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): GetProjectStatsResponse {

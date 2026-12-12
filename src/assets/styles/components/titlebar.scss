@@ -156,6 +156,11 @@
         @include mixins-lib.rfonts(24, 32, 600);
       }
 
+      // Line the project filter up with the project names.
+      &_filter {
+        padding: variables.$spacing_8 variables.$spacing_24 0;
+      }
+
       .icon {
         width: 32px;
         height: 32px;
@@ -238,5 +243,30 @@
       padding-left: variables.$spacing_16;
       padding-right: variables.$spacing_16;
     }
+  }
+}
+
+// Shown instead of the project tabs when the project in the URL cannot be loaded.
+.project_load_error {
+  margin-top: variables.$spacing_48;
+
+  .desc {
+    margin: 0;
+  }
+
+  .sub_desc {
+    margin-top: variables.$spacing_8;
+    @include mixins-lib.rfonts(16, 24, 400);
+    text-align: center;
+    color: var(--gray-700);
+  }
+
+  .btn_box {
+    justify-content: center;
+    margin-top: variables.$spacing_24;
+  }
+
+  .btn {
+    margin-top: 0;
   }
 }

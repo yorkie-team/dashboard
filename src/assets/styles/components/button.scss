@@ -452,6 +452,15 @@ $line: '.btn_line';
       color: var(--blue-dark);
       background-color: var(--blue-alpha-light);
     }
+
+    // Text labels need body contrast; the lighter colors above suit icons only.
+    .text {
+      color: var(--gray-700);
+    }
+
+    &.is_active .text {
+      color: var(--gray-900);
+    }
   }
 
   &_plus {
@@ -516,5 +525,28 @@ $line: '.btn_line';
     rect {
       fill: var(--gray-000);
     }
+  }
+}
+
+// Hidden until focused with the keyboard; see components/SkipLink.
+.skip_link {
+  position: fixed;
+  top: variables.$spacing_8;
+  left: variables.$spacing_8;
+  z-index: variables.$z_modal + 1;
+  padding: variables.$spacing_8 variables.$spacing_16;
+  border-radius: 6px;
+  background-color: var(--gray-900);
+  @include mixins-lib.rfonts(14, 22, 500);
+  color: var(--gray-000);
+  transform: translateY(calc(-100% - #{variables.$spacing_16}));
+
+  &:focus-visible {
+    transform: none;
+    outline-offset: 2px;
+  }
+
+  &:focus:not(:focus-visible) {
+    outline: none;
   }
 }

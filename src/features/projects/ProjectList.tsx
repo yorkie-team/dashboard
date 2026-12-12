@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { fromUnixTime, format } from 'date-fns';
 import classNames from 'classnames';
@@ -30,10 +30,14 @@ function ProjectCards({
   projects,
   totalProjectsCount,
   viewType,
+  query,
+  onClearQuery,
 }: {
   projects: Array<Project>;
   totalProjectsCount: number;
   viewType: 'list' | 'card';
+  query: string;
+  onClearQuery: () => void;
 }) {
   if (totalProjectsCount === 0) {
     return (
@@ -49,7 +53,10 @@ function ProjectCards({
   if (projects.length === 0) {
     return (
       <div className="placeholder_box">
-        <p className="desc">No matching result</p>
+        <p className="desc">No projects match &lsquo;{query}&rsquo;</p>
+        <Button outline onClick={onClearQuery}>
+          Clear search
+        </Button>
       </div>
     );
   }
@@ -94,42 +101,106 @@ function ProjectCards({
   );
 }
 
+function ProjectCardsSkeleton() {
+  return (
+    <div className="card is_active project_skeleton" aria-busy="true">
+      <p className="blind">Loading projects</p>
+      <ul className="card_list" aria-hidden="true">
+        {[0, 1, 2].map((i) => (
+          <li key={i} className="card_item">
+            <div className="link">
+              <span className="skeleton_bar" />
+              <span className="skeleton_bar is_small" />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 const SORT_OPTION = {
   alphabet: 'Alphabetical',
   createdAt: 'Date created',
 };
+type SortKey = keyof typeof SORT_OPTION;
+type ViewType = 'list' | 'card';
+
+const VIEW_STORAGE_KEY = 'projects.viewType';
+const SORT_STORAGE_KEY = 'projects.sort';
+
+// readPreference reads a stored list preference. Storage can be unavailable
+// (private mode, blocked site data), so it falls back to the default.
+function readPreference<T extends string>(key: string, allowed: ReadonlyArray<T>, fallback: T): T {
+  try {
+    const value = window.localStorage.getItem(key);
+    return value && (allowed as ReadonlyArray<string>).includes(value) ? (value as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writePreference(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore: the preference just does not persist.
+  }
+}
+
+function sortProjects(projects: Array<Project>, sortKey: SortKey): Array<Project> {
+  if (sortKey === 'alphabet') {
+    return [...projects].sort((p1, p2) => (p1.name > p2.name ? 1 : -1));
+  }
+  return [...projects].sort((p1, p2) => p2.createdAt - p1.createdAt);
+}
 // ProjectList represents the list of projects in the application.
 export function ProjectList() {
   const dispatch = useAppDispatch();
-  const [projects, setProjects] = useState<Array<Project>>([]);
   const { projects: allProjects, status, isInitialized } = useAppSelector(selectProjectList);
   const { isAuthenticated } = useAppSelector(selectUsers);
-  const [query, setQuery] = useState<string | null>(null);
-  const [viewType, setViewType] = useState<'list' | 'card'>('card');
+  const [query, setQuery] = useState('');
+  const [viewType, setViewTypeState] = useState<ViewType>(() =>
+    readPreference<ViewType>(VIEW_STORAGE_KEY, ['list', 'card'], 'card'),
+  );
   const [sortOpened, setSortOpened] = useState(false);
-  const [sortOption, setSortOption] = useState<(typeof SORT_OPTION)[keyof typeof SORT_OPTION]>(SORT_OPTION.createdAt);
+  const [sortKey, setSortKeyState] = useState<SortKey>(() =>
+    readPreference<SortKey>(SORT_STORAGE_KEY, ['alphabet', 'createdAt'], 'createdAt'),
+  );
 
-  const handleProjectSort = useCallback((projects: Array<Project>, option: string) => {
-    if (option === SORT_OPTION.alphabet) {
-      setProjects([...projects].sort((p1, p2) => (p1.name > p2.name ? 1 : -1)));
-    } else if (option === SORT_OPTION.createdAt) {
-      setProjects([...projects].sort((p1, p2) => p2.createdAt - p1.createdAt));
-    }
+  const setViewType = useCallback((value: ViewType) => {
+    setViewTypeState(value);
+    writePreference(VIEW_STORAGE_KEY, value);
   }, []);
+
+  const setSortKey = useCallback((value: SortKey) => {
+    setSortKeyState(value);
+    writePreference(SORT_STORAGE_KEY, value);
+    setSortOpened(false);
+  }, []);
+
+  const trimmedQuery = query.trim();
+  const projects = useMemo(() => {
+    const needle = trimmedQuery.toLowerCase();
+    const matched = needle ? allProjects.filter((project) => project.name.toLowerCase().includes(needle)) : allProjects;
+    return sortProjects(matched, sortKey);
+  }, [allProjects, trimmedQuery, sortKey]);
 
   const handleChangeQuery = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setQuery(e.target.value);
   }, []);
 
-  const handleSearch = useCallback(
-    (e: React.FormEvent<HTMLFormElement>) => {
-      e.preventDefault();
-      const results = allProjects.filter((project) => project.name.includes(query ?? ''));
-      handleProjectSort(results, sortOption);
-      setQuery('');
-    },
-    [query, allProjects, handleProjectSort, sortOption],
-  );
+  // The list filters as people type, so submitting only keeps the page from
+  // reloading.
+  const handleSearch = useCallback((e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+  }, []);
+
+  const clearQuery = useCallback(() => setQuery(''), []);
+
+  const retry = useCallback(() => {
+    dispatch(listProjectsAsync());
+  }, [dispatch]);
 
   useEffect(() => {
     // Only fetch projects if not already initialized and authenticated
@@ -137,12 +208,6 @@ export function ProjectList() {
       dispatch(listProjectsAsync());
     }
   }, [dispatch, isInitialized, status, isAuthenticated]);
-
-  // No longer need the auth change detection - let the first useEffect handle it
-
-  useEffect(() => {
-    handleProjectSort(allProjects, SORT_OPTION.createdAt);
-  }, [handleProjectSort, allProjects]);
 
   useEffect(() => {
     return () => {
@@ -185,12 +250,17 @@ export function ProjectList() {
         </div>
         <div className="search_area">
           <SearchBar
-            placeholder={`Search ${query === null ? 'Projects' : projects.length + ' projects'}`}
+            placeholder="Search projects"
             autoComplete="off"
             onChange={handleChangeQuery}
-            value={query ?? ''}
+            value={query}
             onSubmit={handleSearch}
           />
+          <p className="blind" role="status" aria-live="polite">
+            {trimmedQuery && status === 'idle'
+              ? `${projects.length} ${projects.length === 1 ? 'project' : 'projects'} found`
+              : ''}
+          </p>
           <div className="filter">
             <ul className="filter_list">
               <li className="filter_item">
@@ -198,31 +268,19 @@ export function ProjectList() {
                   <Popover.Target>
                     <button type="button" className="btn btn_small filter_desc">
                       <span className="filter_title">Sort:</span>
-                      <span className="text">{sortOption}</span>
+                      <span className="text">{SORT_OPTION[sortKey]}</span>
                       <Icon type="arrow" className="icon_arrow" />
                     </button>
                   </Popover.Target>
                   <Popover.Dropdown>
                     <Dropdown>
                       <Dropdown.List>
-                        <Dropdown.Item
-                          onClick={() => {
-                            setSortOption(SORT_OPTION.alphabet);
-                            handleProjectSort(projects, SORT_OPTION.alphabet);
-                            setSortOpened(false);
-                          }}
-                        >
-                          {sortOption === SORT_OPTION.alphabet && <Icon type="check" color="orange_0" />}
+                        <Dropdown.Item selected={sortKey === 'alphabet'} onClick={() => setSortKey('alphabet')}>
+                          {sortKey === 'alphabet' && <Icon type="check" color="orange_0" />}
                           <Dropdown.Text>{SORT_OPTION.alphabet}</Dropdown.Text>
                         </Dropdown.Item>
-                        <Dropdown.Item
-                          onClick={() => {
-                            setSortOption(SORT_OPTION.createdAt);
-                            handleProjectSort(projects, SORT_OPTION.createdAt);
-                            setSortOpened(false);
-                          }}
-                        >
-                          {sortOption === SORT_OPTION.createdAt && <Icon type="check" color="orange_0" />}
+                        <Dropdown.Item selected={sortKey === 'createdAt'} onClick={() => setSortKey('createdAt')}>
+                          {sortKey === 'createdAt' && <Icon type="check" color="orange_0" />}
                           <Dropdown.Text>{SORT_OPTION.createdAt}</Dropdown.Text>
                         </Dropdown.Item>
                       </Dropdown.List>
@@ -234,10 +292,24 @@ export function ProjectList() {
           </div>
         </div>
       </div>
-      {status === 'loading' && <div>Loading...</div>}
-      {status === 'failed' && <div>Failed!</div>}
+      {status === 'loading' && <ProjectCardsSkeleton />}
+      {status === 'failed' && (
+        <div className="placeholder_box" role="alert">
+          <p className="desc">Couldn&rsquo;t load your projects.</p>
+          <p className="sub_desc">Check your connection, then try again.</p>
+          <Button outline onClick={retry}>
+            Retry
+          </Button>
+        </div>
+      )}
       {status === 'idle' && (
-        <ProjectCards projects={projects} totalProjectsCount={allProjects.length} viewType={viewType} />
+        <ProjectCards
+          projects={projects}
+          totalProjectsCount={allProjects.length}
+          viewType={viewType}
+          query={trimmedQuery}
+          onClearQuery={clearQuery}
+        />
       )}
     </>
   );

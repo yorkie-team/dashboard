@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { fromUnixTime, format } from 'date-fns';
 import { useAppDispatch, useAppSelector } from 'app/hooks';
@@ -37,6 +37,21 @@ const ROLES = [
   { value: 'member', label: 'Member' },
 ];
 
+const MENU_GAP = 8;
+const MENU_MIN_WIDTH = 160;
+const VIEWPORT_MARGIN = 8;
+
+// getDropdownPosition places the role menu below its button, or above it when there is
+// not enough room below, and keeps it inside the viewport horizontally.
+function getDropdownPosition(button: HTMLElement, menuHeight: number): { top: number; left: number } {
+  const rect = button.getBoundingClientRect();
+  const spaceBelow = window.innerHeight - rect.bottom - MENU_GAP;
+  const spaceAbove = rect.top - MENU_GAP;
+  const openUp = spaceBelow < menuHeight && spaceAbove > spaceBelow;
+  const left = Math.max(VIEWPORT_MARGIN, Math.min(rect.left, window.innerWidth - MENU_MIN_WIDTH - VIEWPORT_MARGIN));
+  return { top: openUp ? rect.top - MENU_GAP - menuHeight : rect.bottom + MENU_GAP, left };
+}
+
 export function MembersList() {
   const dispatch = useAppDispatch();
   const params = useParams();
@@ -58,8 +73,26 @@ export function MembersList() {
     message: string;
   } | null>(null);
   const buttonRefs = useRef<{ [key: string]: HTMLButtonElement | null }>({});
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  // Estimate before the menu is measured: one row per role plus the list padding.
+  const estimatedMenuHeight = ROLES.length * 40 + 16;
 
-  // Close dropdown when clicking outside or scrolling
+  const closeRoleDropdown = useCallback((restoreFocusTo?: HTMLElement | null) => {
+    setRoleDropdownOpenFor(null);
+    setDropdownPosition(null);
+    restoreFocusTo?.focus();
+  }, []);
+
+  // Once the menu renders, place it again with its real height so the flip is exact.
+  useLayoutEffect(() => {
+    if (!roleDropdownOpenFor || !menuRef.current) return;
+    const button = buttonRefs.current[roleDropdownOpenFor];
+    if (!button) return;
+    const next = getDropdownPosition(button, menuRef.current.offsetHeight);
+    setDropdownPosition((prev) => (prev && prev.top === next.top && prev.left === next.left ? prev : next));
+  }, [roleDropdownOpenFor, dropdownPosition]);
+
+  // Close the dropdown on an outside click or Escape; follow the button while the page scrolls.
   useEffect(() => {
     if (!roleDropdownOpenFor) return;
 
@@ -72,18 +105,33 @@ export function MembersList() {
       }
     };
 
-    const handleScroll = () => {
-      setRoleDropdownOpenFor(null);
-      setDropdownPosition(null);
+    const handleReposition = () => {
+      const button = buttonRefs.current[roleDropdownOpenFor];
+      if (!button) return;
+      const rect = button.getBoundingClientRect();
+      // Close only once the button itself has scrolled out of view.
+      if (rect.bottom < 0 || rect.top > window.innerHeight) {
+        closeRoleDropdown();
+        return;
+      }
+      setDropdownPosition(getDropdownPosition(button, menuRef.current?.offsetHeight ?? estimatedMenuHeight));
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeRoleDropdown(buttonRefs.current[roleDropdownOpenFor]);
     };
 
     document.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('scroll', handleScroll, true); // Use capture to catch all scroll events
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleReposition, true); // Use capture to catch all scroll events
+    window.addEventListener('resize', handleReposition);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('scroll', handleScroll, true);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleReposition, true);
+      window.removeEventListener('resize', handleReposition);
     };
-  }, [roleDropdownOpenFor]);
+  }, [roleDropdownOpenFor, closeRoleDropdown, estimatedMenuHeight]);
 
   useEffect(() => {
     if (!currentProject || !projectName) return;
@@ -250,11 +298,7 @@ export function MembersList() {
                               } else {
                                 const button = buttonRefs.current[member.id];
                                 if (button) {
-                                  const rect = button.getBoundingClientRect();
-                                  setDropdownPosition({
-                                    top: rect.bottom + 8,
-                                    left: rect.left,
-                                  });
+                                  setDropdownPosition(getDropdownPosition(button, estimatedMenuHeight));
                                 }
                                 setRoleDropdownOpenFor(member.id);
                               }
@@ -284,7 +328,7 @@ export function MembersList() {
                         {(!canRemoveMembers || isCurrentUser(member)) && <span className="text_caption">-</span>}
                         {canRemoveMembers && !isCurrentUser(member) && (
                           <Button
-                            type="text"
+                            type="button"
                             icon={<Icon type="trash" />}
                             size="small"
                             className="btn_remove_member"
@@ -312,13 +356,14 @@ export function MembersList() {
 
           return (
             <div
+              ref={menuRef}
               className="role_dropdown_menu"
               style={{
                 position: 'fixed',
                 top: `${dropdownPosition.top}px`,
                 left: `${dropdownPosition.left}px`,
                 zIndex: 1000,
-                minWidth: '160px',
+                minWidth: `${MENU_MIN_WIDTH}px`,
               }}
             >
               <Dropdown shadow="s">
@@ -351,10 +396,15 @@ export function MembersList() {
           </Modal.Content>
           <Modal.Bottom>
             <Button.Box fullWidth>
-              <Button outline onClick={cancelRemoveMember}>
+              <Button type="button" outline onClick={cancelRemoveMember}>
                 Cancel
               </Button>
-              <Button color="danger" onClick={confirmRemoveMember} disabled={removeStatus.status === 'loading'}>
+              <Button
+                type="button"
+                color="danger"
+                onClick={confirmRemoveMember}
+                disabled={removeStatus.status === 'loading'}
+              >
                 {removeStatus.status === 'loading' ? 'Removing...' : 'Remove'}
               </Button>
             </Button.Box>

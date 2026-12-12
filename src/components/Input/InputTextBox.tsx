@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { ReactNode, InputHTMLAttributes, forwardRef } from 'react';
+import { ReactNode, InputHTMLAttributes, forwardRef, useId } from 'react';
 import classNames from 'classnames';
 import { InputHelperText } from './InputHelperText';
 
@@ -49,6 +49,10 @@ function InputTextBoxInner({
   fullWidth,
   ...restProps
 }: InputTextBoxProps) {
+  const helperId = useId();
+  const hasHelperText = !!helperText;
+  const describedBy =
+    [restProps['aria-describedby'], hasHelperText ? helperId : undefined].filter(Boolean).join(' ') || undefined;
   const inputTextBoxClassName = classNames('input_box', {
     is_disabled: state === 'disabled',
     is_error: state === 'error',
@@ -78,11 +82,17 @@ function InputTextBoxInner({
           disabled={state === 'disabled'}
           ref={inputRef}
           {...restProps}
+          aria-invalid={state === 'error' ? true : restProps['aria-invalid']}
+          aria-describedby={describedBy}
         />
         {floatingLabel && <span className="label label_in">{label}</span>}
       </label>
-      {helperText && (
-        <InputHelperText state={state === 'disabled' || state === 'normal' ? null : state} message={helperText} />
+      {hasHelperText && (
+        <InputHelperText
+          id={helperId}
+          state={state === 'disabled' || state === 'normal' ? null : state}
+          message={helperText}
+        />
       )}
     </div>
   );

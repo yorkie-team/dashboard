@@ -15,7 +15,7 @@
  */
 
 import React from 'react';
-import { LineChart, Line, XAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { formatNumber } from 'utils';
 
 export function Chart({
@@ -39,7 +39,7 @@ export function Chart({
         data={data}
         margin={{
           top: 5,
-          left: 25,
+          left: 0,
           right: 25,
         }}
       >
@@ -52,13 +52,32 @@ export function Chart({
           tick={{ fill: 'var(--gray-700)' }}
           stroke="var(--gray-400)"
         />
+        <YAxis
+          allowDecimals={false}
+          // A series of zeros would otherwise collapse onto the axis with no
+          // scale, so keep at least 0-1 visible.
+          domain={[0, (dataMax: number) => Math.max(dataMax, 1)]}
+          tickCount={3}
+          tickSize={0}
+          tickMargin={8}
+          width={48}
+          tickFormatter={(value: number) => formatNumber(value)}
+          tick={{ fill: 'var(--gray-700)' }}
+          stroke="var(--gray-400)"
+        />
         <Tooltip
           contentStyle={{ backgroundColor: 'var(--gray-000)', borderColor: 'var(--gray-400)' }}
           labelStyle={{ color: 'var(--gray-900)' }}
           formatter={(value) => formatNumber(value as number)}
           labelFormatter={labelFormatter}
         />
-        <Line type="monotone" dataKey={dataKey} stroke="var(--orange-0)" dot={{ r: 3 }} activeDot={{ stroke: 'none', r: 3 }} />
+        <Line
+          type="monotone"
+          dataKey={dataKey}
+          stroke="var(--orange-0)"
+          dot={{ r: 3 }}
+          activeDot={{ stroke: 'none', r: 3 }}
+        />
       </LineChart>
     </ResponsiveContainer>
   );

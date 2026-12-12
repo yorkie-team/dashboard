@@ -16,17 +16,20 @@
 
 import { useEffect, useCallback } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { SignupFields, selectUsers, signupUser, resetSignupState } from './usersSlice';
+import { AuthLocationState, readAuthState } from './authRedirect';
 import { Button, InputTextBox } from 'components';
 import { useAppDispatch, useAppSelector } from 'app/hooks';
 
 export function SignupForm() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
   const {
     register,
     watch,
+    getValues,
     formState: { errors: formErrors },
     handleSubmit,
     setError,
@@ -52,10 +55,17 @@ export function SignupForm() {
 
   useEffect(() => {
     if (isSuccess) {
-      navigate('/login');
+      // Sign in next with the new username, then go on to the page that sent
+      // the user to sign up, such as an invite link.
+      const state: AuthLocationState = {
+        from: readAuthState(location.state).from,
+        notice: 'account-created',
+        username: getValues('username'),
+      };
+      navigate('/login', { state });
       dispatch(resetSignupState());
     }
-  }, [dispatch, navigate, isSuccess]);
+  }, [dispatch, navigate, location.state, getValues, isSuccess]);
 
   return (
     <form className="form" onSubmit={handleSubmit(onSubmit)}>

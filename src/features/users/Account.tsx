@@ -43,8 +43,10 @@ export function Account() {
 
   const onSubmit = useCallback(
     async (data: Omit<ChangePasswordFields, 'username'>) => {
-      await dispatch(changePassword({ ...data, username }));
-      await dispatch(logoutUser());
+      const result = await dispatch(changePassword({ ...data, username }));
+      // Keep the modal open when the change fails, so the field can show why.
+      if (!changePassword.fulfilled.match(result)) return;
+      await dispatch(logoutUser('password-changed'));
     },
     [dispatch, username],
   );
@@ -177,7 +179,7 @@ export function Account() {
                   Cancel
                 </Button>
                 <Button type="submit" disabled={status === 'loading' || isSuccess} color="info">
-                  Change Password
+                  {status === 'loading' ? 'Changing...' : 'Change Password'}
                 </Button>
               </Button.Box>
             </Modal.Bottom>
