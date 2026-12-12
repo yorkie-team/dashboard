@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm, useController, useWatch } from 'react-hook-form';
 import classNames from 'classnames';
@@ -238,7 +238,9 @@ export function Settings() {
     setUpdateFieldInfo({ target: null, state: null, message: '' });
   }, []);
 
-  const savedValues = useMemo(() => toFormValues(project), [project]);
+  // The values last loaded into the form. They change in the same effect that resets the form,
+  // so a newly loaded project does not flash "Unsaved" for one frame before the reset runs.
+  const [savedValues, setSavedValues] = useState<ProjectUpdateFields>(() => toFormValues(null));
   const formValues = useWatch({ control });
   const isUnsaved = useCallback(
     (fieldName: keyof UpdatableProjectFields): boolean =>
@@ -401,6 +403,7 @@ export function Settings() {
     const prev = syncedProjectRef.current;
     syncedProjectRef.current = project;
     const next = toFormValues(project);
+    setSavedValues(toFormValues(project));
     if (!prev || !project || prev.id !== project.id) {
       reset(next);
       return;
