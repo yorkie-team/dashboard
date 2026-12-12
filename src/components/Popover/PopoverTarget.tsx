@@ -30,7 +30,8 @@ export const PopoverTarget = ({ children, ...others }: PopoverTargetProps) => {
 
   const ctx = usePopoverContext();
   return cloneElement(children, {
-    'aria-haspopup': 'menu',
+    // A trigger whose popup is not a menu, such as a dialog, can say so itself.
+    'aria-haspopup': children.props['aria-haspopup'] ?? 'menu',
     ...others,
     'aria-expanded': ctx.opened,
     onClick: (e: MouseEvent) => {

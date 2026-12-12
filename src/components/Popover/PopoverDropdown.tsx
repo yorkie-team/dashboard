@@ -34,7 +34,11 @@ export const PopoverDropdown = ({ children, ...others }: PopoverDropdownProps) =
     if (!ctx.opened) return;
     flipIfOverflowing(ctx.dropdownRef.current, ctx.targetRef.current);
     if (ctx.focusIntentRef.current) {
-      focusMenuItem(ctx.dropdownRef.current, ctx.focusIntentRef.current);
+      // A field with autoFocus, such as a filter, already took focus inside the dropdown.
+      const dropdown = ctx.dropdownRef.current;
+      if (!dropdown?.contains(document.activeElement)) {
+        focusMenuItem(dropdown, ctx.focusIntentRef.current);
+      }
       ctx.focusIntentRef.current = null;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

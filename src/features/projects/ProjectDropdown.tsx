@@ -81,30 +81,40 @@ export function ProjectDropdown({ size = 'small' }: { size?: 'small' | 'large' }
     </div>
   );
 
+  // The rows are menu items, so arrow keys reach them like "Create new project". The link
+  // of a detail page leads to the section list, so the current row is the current item,
+  // not always the current page.
+  const noMatch = !!query && visibleProjects.length === 0;
   const projectItems = (
-    <ul className="dropdown_list project_switcher_list">
-      {visibleProjects.map((project: Project) => {
-        const isCurrent = project.name === projectName;
-        return (
-          <li key={project.id} className="dropdown_item">
-            <Link
-              to={projectPath(pathname, projectName, project.name)}
-              className="dropdown_menu"
-              aria-current={isCurrent ? 'page' : undefined}
-              onClick={() => setOpened(false)}
-            >
-              <TextComponent>{project.name}</TextComponent>
-              {isCurrent && <Icon type="check" color="orange_0" />}
-            </Link>
-          </li>
-        );
-      })}
-      {visibleProjects.length === 0 && (
-        <li className="dropdown_item dropdown_empty" role="status">
-          No projects match &ldquo;{filter.trim()}&rdquo;
-        </li>
+    <>
+      {visibleProjects.length > 0 && (
+        <ul className="dropdown_list project_switcher_list" role="menu" aria-label="Projects">
+          {visibleProjects.map((project: Project) => {
+            const isCurrent = project.name === projectName;
+            return (
+              <li key={project.id} className="dropdown_item" role="none">
+                <Link
+                  to={projectPath(pathname, projectName, project.name)}
+                  className="dropdown_menu"
+                  role="menuitem"
+                  aria-current={isCurrent ? 'true' : undefined}
+                  onClick={() => setOpened(false)}
+                >
+                  <TextComponent>{project.name}</TextComponent>
+                  {isCurrent && <Icon type="check" color="orange_0" />}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       )}
-    </ul>
+      {/* Rendered with the filter so screen readers announce when nothing matches. */}
+      {showFilter && (
+        <p className={noMatch ? 'dropdown_empty' : 'blind'} role="status">
+          {noMatch && <>No projects match &ldquo;{filter.trim()}&rdquo;</>}
+        </p>
+      )}
+    </>
   );
 
   // TODO(hackerwins): remove breadcrumb_thumb class after refactoring.

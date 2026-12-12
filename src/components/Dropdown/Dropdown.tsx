@@ -42,6 +42,19 @@ export function getMenuItems(container: HTMLElement | null): Array<HTMLElement> 
   );
 }
 
+// isCurrentItem reports whether a menu item is the current choice: a checked
+// radio item, or a link to the current page or item.
+function isCurrentItem(el: HTMLElement): boolean {
+  const current = el.getAttribute('aria-current');
+  return el.getAttribute('aria-checked') === 'true' || (current !== null && current !== 'false');
+}
+
+// isTextField reports whether keys like Home, End and Space edit the element.
+function isTextField(el: EventTarget | null): boolean {
+  if (!(el instanceof HTMLElement)) return false;
+  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
+}
+
 /**
  * `focusMenuItem` moves focus to the first, last or currently selected item
  * of the menu inside the container. `selected` falls back to the first item.
@@ -53,23 +66,33 @@ export function focusMenuItem(container: HTMLElement | null, position: 'first' |
     items[items.length - 1].focus();
     return;
   }
-  const selected = position === 'selected' && items.find((el) => el.getAttribute('aria-checked') === 'true');
+  const selected = position === 'selected' && items.find(isCurrentItem);
   (selected || items[0]).focus();
 }
 
 // Roving focus: ArrowUp/ArrowDown wrap through items, Home/End jump to the
-// ends, and Space activates link items like Enter does.
+// ends, and Space activates link items like Enter does. In a text field such
+// as a filter, Home, End and Space keep editing the text, and the arrows move
+// to the nearest item after or before the field.
 function handleMenuKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+  const inTextField = isTextField(e.target);
+  if (inTextField && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   const items = getMenuItems(e.currentTarget);
   if (!items.length) return;
-  const index = items.indexOf(document.activeElement as HTMLElement);
+  const active = document.activeElement as HTMLElement;
+  const index = items.indexOf(active);
   let next: HTMLElement | undefined;
   switch (e.key) {
     case 'ArrowDown':
-      next = items[(index + 1) % items.length];
+      next = inTextField
+        ? items.find((el) => active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) || items[0]
+        : items[(index + 1) % items.length];
       break;
     case 'ArrowUp':
-      next = items[index <= 0 ? items.length - 1 : index - 1];
+      next = inTextField
+        ? [...items].reverse().find((el) => active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) ||
+          items[items.length - 1]
+        : items[index <= 0 ? items.length - 1 : index - 1];
       break;
     case 'Home':
       next = items[0];
