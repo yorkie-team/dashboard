@@ -169,13 +169,14 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
   }, [projectName, loadPage]);
 
   // Reload on browser back/forward. The mount effect above already covers the first render.
+  // Back or forward between documents keeps the sidebar list where it was.
   const isMounted = useRef(false);
   useEffect(() => {
     if (!isMounted.current) {
       isMounted.current = true;
       return;
     }
-    if (navigationType !== 'POP' || !projectName) return;
+    if (navigationType !== 'POP' || !projectName || documentKey) return;
 
     loadPage({ isForward: false }, 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
