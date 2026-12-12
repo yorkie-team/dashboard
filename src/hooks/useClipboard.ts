@@ -31,7 +31,10 @@ export function useClipboard({ timeout = 2000 } = {}) {
     if ('clipboard' in navigator) {
       navigator.clipboard
         .writeText(valueToCopy)
-        .then(() => handleCopyResult(true))
+        .then(() => {
+          setError(null);
+          handleCopyResult(true);
+        })
         .catch((err) => setError(err));
     } else {
       setError(new Error('useClipboard: navigator.clipboard is not supported'));
