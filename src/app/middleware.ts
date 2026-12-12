@@ -28,13 +28,17 @@ export const globalErrorHandler: Middleware = (store: MiddlewareAPI) => (next) =
   if (action.meta.isHandledError) return result;
 
   // handle common error
-  const errorMessage = action.payload.error.message;
-  const statusCode = action.payload.error instanceof RPCError ? Number(action.payload.error.code) : null;
+  const { error } = action.payload;
+  const errorMessage = error.message;
+  const statusCode = error instanceof RPCError ? Number(error.code) : null;
+  const errorCode = error instanceof RPCError ? error.errorCode : undefined;
 
   if (statusCode === RPCStatusCode.UNAUTHENTICATED) {
     store.dispatch(setIsAuthenticated(false));
     return result;
   }
-  store.dispatch(setGlobalError({ statusCode, errorMessage }));
+  store.dispatch(
+    setGlobalError({ statusCode, errorMessage, errorCode, actionType: action.type.replace(/\/rejected$/, '') }),
+  );
   return result;
 };

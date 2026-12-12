@@ -17,12 +17,12 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useAppDispatch, useAppSelector } from 'app/hooks';
 import { selectGlobalError, resetGlobalError } from './globalErrorSlice';
-import { Modal, Icon } from 'components';
+import { Modal, Icon, Button } from 'components';
 
 export function ErrorModal() {
   const [isOpen, setIsOpen] = useState(false);
   const dispatch = useAppDispatch();
-  const { title, message } = useAppSelector(selectGlobalError);
+  const { title, message, action, detail } = useAppSelector(selectGlobalError);
 
   const closeModal = useCallback(() => {
     setIsOpen(false);
@@ -44,7 +44,25 @@ export function ErrorModal() {
       <Modal.Content>
         <Modal.Title>{title}</Modal.Title>
         <Modal.Description>{message}</Modal.Description>
+        {detail && (
+          <details className="modal_details">
+            <summary className="fontsize_14 gray700">Error details</summary>
+            <code className="modal_details_code">{detail}</code>
+          </details>
+        )}
       </Modal.Content>
+      <Modal.Bottom>
+        <Button.Box fullWidth>
+          <Button outline onClick={closeModal}>
+            Close
+          </Button>
+          {action === 'reload' && (
+            <Button color="info" onClick={() => window.location.reload()}>
+              Reload page
+            </Button>
+          )}
+        </Button.Box>
+      </Modal.Bottom>
       <Modal.CloseButton onClick={closeModal} />
     </Modal>
   );

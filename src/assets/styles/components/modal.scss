@@ -91,6 +91,33 @@
     }
   }
 
+  // Raw server message, collapsed by default for developers.
+  &_details {
+    margin-top: variables.$spacing_16;
+
+    summary {
+      cursor: pointer;
+      width: fit-content;
+    }
+
+    &_code {
+      display: block;
+      max-height: 160px;
+      overflow-y: auto;
+      margin-top: 8px;
+      padding: 8px 12px;
+      border: 1px solid var(--gray-300);
+      border-radius: 4px;
+      background-color: var(--gray-50);
+      color: var(--gray-800);
+      font-family: variables.$font-family-roboto;
+      font-size: 12px;
+      line-height: 18px;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+  }
+
   &_link {
     padding-left: variables.$spacing_16;
   }
