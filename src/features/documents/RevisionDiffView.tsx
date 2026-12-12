@@ -315,6 +315,9 @@ export function RevisionDiffView({ result, layout, oldLabel, newLabel, wrapLines
     const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
     const parent = getScrollParent(root);
     if (parent) {
+      // The page can scroll too: bring the whole code area into view first, so
+      // a hunk near its end is not left below the window.
+      parent.scrollIntoView({ block: 'nearest', behavior });
       const covered =
         (barRef.current?.offsetHeight ?? 0) + (root.querySelector<HTMLElement>('.rd_split_header')?.offsetHeight ?? 0);
       const top = target.getBoundingClientRect().top - parent.getBoundingClientRect().top + parent.scrollTop - covered;

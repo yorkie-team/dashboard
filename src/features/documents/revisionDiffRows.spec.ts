@@ -124,9 +124,9 @@ describe('wasText', () => {
 
 describe('labels', () => {
   it('summarizes counts and omits zero parts', () => {
-    expect(summarizeCounts({ removed: 1, changed: 3, added: 5 })).toEqual('1 removed · 3 changed · 5 added lines');
-    expect(summarizeCounts({ removed: 0, changed: 0, added: 1 })).toEqual('1 added line');
-    expect(summarizeCounts({ removed: 2, changed: 0, added: 0 })).toEqual('2 removed lines');
+    expect(summarizeCounts({ removed: 1, changed: 3, added: 5 })).toEqual('Lines: 1 removed · 3 changed · 5 added');
+    expect(summarizeCounts({ removed: 0, changed: 0, added: 1 })).toEqual('Lines: 1 added');
+    expect(summarizeCounts({ removed: 2, changed: 0, added: 0 })).toEqual('Lines: 2 removed');
     expect(summarizeCounts({ removed: 0, changed: 0, added: 0 })).toEqual('');
   });
 

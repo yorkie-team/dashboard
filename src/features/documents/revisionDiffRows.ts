@@ -102,12 +102,13 @@ export function wasText(oldText: string, newText: string): string {
   return text.replace(/,$/, '');
 }
 
-// summarizeCounts reads "1 removed · 3 changed · 5 added lines", skipping zeros.
+// summarizeCounts reads "Lines: 1 removed · 3 changed · 5 added", skipping
+// zeros. It names lines up front so it does not read as a count of the
+// document's changes, which the header reports.
 export function summarizeCounts(counts: RevisionDiff['counts']): string {
   const parts = (['removed', 'changed', 'added'] as const).filter((kind) => counts[kind] > 0);
   if (parts.length === 0) return '';
-  const last = counts[parts[parts.length - 1]];
-  return `${parts.map((kind) => `${counts[kind]} ${kind}`).join(' · ')} ${last === 1 ? 'line' : 'lines'}`;
+  return `Lines: ${parts.map((kind) => `${counts[kind]} ${kind}`).join(' · ')}`;
 }
 
 // chipLabel is the accessible name of a jump chip, e.g. "Jump to changed lines 2-3".
