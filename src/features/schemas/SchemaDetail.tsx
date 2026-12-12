@@ -300,6 +300,7 @@ export function SchemaDetail() {
                               {schemas.map(({ version, createdAt }) => (
                                 <Dropdown.Item
                                   key={version}
+                                  selected={schemaVersion === version}
                                   onClick={() => {
                                     showVersion(version);
                                     setVersionOpened(false);

@@ -275,11 +275,11 @@ export function ProjectList() {
                   <Popover.Dropdown>
                     <Dropdown>
                       <Dropdown.List>
-                        <Dropdown.Item onClick={() => setSortKey('alphabet')}>
+                        <Dropdown.Item selected={sortKey === 'alphabet'} onClick={() => setSortKey('alphabet')}>
                           {sortKey === 'alphabet' && <Icon type="check" color="orange_0" />}
                           <Dropdown.Text>{SORT_OPTION.alphabet}</Dropdown.Text>
                         </Dropdown.Item>
-                        <Dropdown.Item onClick={() => setSortKey('createdAt')}>
+                        <Dropdown.Item selected={sortKey === 'createdAt'} onClick={() => setSortKey('createdAt')}>
                           {sortKey === 'createdAt' && <Icon type="check" color="orange_0" />}
                           <Dropdown.Text>{SORT_OPTION.createdAt}</Dropdown.Text>
                         </Dropdown.Item>

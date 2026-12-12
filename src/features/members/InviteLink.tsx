@@ -134,6 +134,7 @@ export function InviteLink() {
                           {EXPIRE_OPTIONS.map((o) => (
                             <Dropdown.Item
                               key={o.value}
+                              selected={expireOption === o.value}
                               onClick={() => {
                                 setExpireOption(o.value);
                                 setExpireDropdownOpen(false);

@@ -164,6 +164,7 @@ export function Overview() {
                       {Object.entries(DATE_RANGE_OPTIONS).map(([dateRange, label]) => (
                         <Dropdown.Item
                           key={dateRange}
+                          selected={range === dateRange}
                           onClick={() => {
                             setDateRange(dateRange as keyof typeof DATE_RANGE_OPTIONS);
                             setDateRangePickerOpened(false);
