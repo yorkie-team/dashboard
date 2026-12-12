@@ -40,7 +40,7 @@ function ClientCell({ change }: { change: ChangeDigest }) {
   if (change.system) {
     return (
       <span title={change.actorId}>
-        system
+        <span className="client_key">system</span>
         {change.compactedBase && <span className="change_tag">compacted base</span>}
       </span>
     );
@@ -52,7 +52,11 @@ function ClientCell({ change }: { change: ChangeDigest }) {
       </span>
     );
   }
-  return <span title={change.actorId}>{change.clientKey}</span>;
+  return (
+    <span title={`${change.clientKey}\nactor ${change.actorId}`}>
+      <span className="client_key">{change.clientKey}</span>
+    </span>
+  );
 }
 
 export function DocumentChanges() {
@@ -180,38 +184,47 @@ export function DocumentChanges() {
           <thead>
             <tr>
               <th className="seq">Seq</th>
-              <th>Client key</th>
-              <th>Created at</th>
-              <th>Operations</th>
-              <th>Message</th>
+              <th className="client">Client key</th>
+              <th className="created">Created at</th>
+              <th className="operations">Operations</th>
+              <th className="message">Message</th>
             </tr>
           </thead>
           <tbody>
             {list.map((change) => (
               <tr key={change.serverSeq}>
                 <td className="seq">{change.serverSeq}</td>
-                <td>
+                <td className="client">
                   <ClientCell change={change} />
                 </td>
-                <td className="nowrap">{formatDate(change.createdAt)}</td>
-                <td>{formatOperationCounts(change.operationCounts)}</td>
+                <td className="created">{formatDate(change.createdAt)}</td>
+                <td className="operations">{formatOperationCounts(change.operationCounts)}</td>
                 <td className="message">{change.message}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        {status === 'loading' && <div className="changes_empty">Loading...</div>}
+        {status === 'loading' && list.length === 0 && (
+          <div className="placeholder_box no_bg">
+            <p className="desc">Loading...</p>
+          </div>
+        )}
         {status === 'idle' && list.length === 0 && (
-          <div className="changes_empty">
-            {clientKeys.length > 0 ? 'No changes by these client keys.' : 'No changes found.'}
+          <div className="placeholder_box no_bg">
+            <p className="desc">{clientKeys.length > 0 ? 'No changes by these client keys.' : 'No changes found.'}</p>
           </div>
         )}
         {errorMessage ? (
-          <div className="changes_empty" role="alert">
-            {errorMessage}
+          <div className="placeholder_box no_bg" role="alert">
+            <p className="desc">{errorMessage}</p>
           </div>
         ) : (
-          status === 'failed' && !compacted && <div className="changes_empty">Failed to load changes.</div>
+          status === 'failed' &&
+          !compacted && (
+            <div className="placeholder_box no_bg">
+              <p className="desc">Failed to load changes.</p>
+            </div>
+          )
         )}
         {hasMore && (
           <div className="changes_more">
@@ -221,103 +234,6 @@ export function DocumentChanges() {
           </div>
         )}
       </div>
-
-      <style>{`
-        .project_document_page .document_detail_area .detail_content.document_changes {
-          width: 100% !important;
-          padding-left: 0 !important;
-          display: flex;
-          flex-direction: column;
-          overflow: hidden;
-        }
-        .changes_toolbar {
-          padding: 16px 20px 8px;
-          flex-shrink: 0;
-        }
-        .changes_filter_error {
-          margin-top: 8px;
-          font-size: 12px;
-          color: var(--red-0, #d92d20);
-        }
-        .changes_range {
-          margin-top: 8px;
-          font-size: 12px;
-          color: var(--gray-700);
-        }
-        .changes_link {
-          padding: 0;
-          font-size: inherit;
-          color: var(--blue-0);
-          text-decoration: underline;
-          background: none;
-          border: 0;
-          cursor: pointer;
-        }
-        .changes_notice {
-          margin: 0 20px 8px;
-          padding: 8px 12px;
-          font-size: 13px;
-          color: var(--gray-900);
-          background: var(--gray-100);
-          border-radius: 6px;
-        }
-        .changes_table_wrap {
-          flex: 1;
-          min-height: 0;
-          overflow: auto;
-          padding: 0 20px 20px;
-        }
-        .changes_table {
-          width: 100%;
-          border-collapse: collapse;
-          font-size: 13px;
-          color: var(--gray-900);
-        }
-        .changes_table th {
-          position: sticky;
-          top: 0;
-          padding: 8px;
-          text-align: left;
-          font-weight: 600;
-          color: var(--gray-700);
-          background: var(--gray-000, var(--white, #fff));
-          border-bottom: 1px solid var(--gray-200);
-        }
-        .changes_table td {
-          padding: 8px;
-          vertical-align: top;
-          border-bottom: 1px solid var(--gray-100);
-          overflow-wrap: anywhere;
-        }
-        .changes_table .seq {
-          width: 72px;
-          font-variant-numeric: tabular-nums;
-        }
-        .changes_table .nowrap {
-          white-space: nowrap;
-        }
-        .change_tag {
-          margin-left: 6px;
-          padding: 1px 6px;
-          font-size: 11px;
-          color: var(--gray-700);
-          border: 1px solid var(--gray-300);
-          border-radius: 4px;
-        }
-        .change_muted {
-          color: var(--gray-500);
-        }
-        .changes_empty {
-          padding: 20px;
-          text-align: center;
-          color: var(--gray-700);
-        }
-        .changes_more {
-          display: flex;
-          justify-content: center;
-          padding-top: 12px;
-        }
-      `}</style>
     </div>
   );
 }

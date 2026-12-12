@@ -22,12 +22,14 @@ import { DocumentList } from 'features/documents';
 export function DocumentsPage() {
   const documentKey = useParams().documentKey || '';
   const location = useLocation();
-  const isHistoryPage = location.pathname.endsWith('/history');
+  // History and Changes are wide views, so they take the full width without
+  // the document list.
+  const isFullWidthPage = /\/(history|changes)\/?$/.test(location.pathname);
 
   return (
     <ProjectPageTemplate className="project_document_page">
       <div className={documentKey ? 'document_detail_area' : 'document_list_area'}>
-        {documentKey && !isHistoryPage ? (
+        {documentKey && !isFullWidthPage ? (
           <div className="sidebar">
             <DocumentList isDetailOpen />
           </div>

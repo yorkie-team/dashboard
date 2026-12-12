@@ -567,6 +567,162 @@
     padding: 4px 6px;
     border-radius: 4px;
   }
+
+  // The Changes view takes the full width like History, since its table needs
+  // the room more than the document list does.
+  .detail_content.document_changes {
+    width: 100%;
+    padding-left: 0;
+    overflow: hidden;
+  }
+
+  .changes_toolbar {
+    flex: none;
+    padding-top: variables.$spacing_24;
+
+    @include mixins-lib.tabletStart() {
+      padding-top: variables.$spacing_16;
+    }
+
+    .search {
+      max-width: 480px;
+    }
+  }
+
+  .changes_filter_error {
+    margin-top: variables.$spacing_8;
+    @include mixins-lib.rfonts(12, 16);
+    color: var(--red-0);
+  }
+
+  .changes_range {
+    margin-top: variables.$spacing_8;
+    @include mixins-lib.rfonts(12, 16);
+    color: var(--gray-700);
+  }
+
+  .changes_link {
+    padding: 0;
+    font: inherit;
+    color: var(--gray-900);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .changes_notice {
+    flex: none;
+    margin-top: variables.$spacing_16;
+    padding: variables.$spacing_8 12px;
+    @include mixins-lib.rfonts(13, 20);
+    color: var(--gray-900);
+    background-color: var(--gray-100);
+    border: 1px solid var(--gray-300);
+    border-radius: 4px;
+  }
+
+  // The table scrolls inside the view, both ways, so the page never does.
+  .changes_table_wrap {
+    flex: 1;
+    min-height: 0;
+    margin-top: variables.$spacing_16;
+    overflow: auto;
+  }
+
+  .changes_table {
+    width: 100%;
+    min-width: 840px;
+    table-layout: fixed;
+    border-collapse: collapse;
+
+    th,
+    td {
+      padding: 12px variables.$spacing_16;
+      text-align: left;
+      box-sizing: border-box;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      @include mixins-lib.rfonts(12, 16, 600);
+      color: var(--gray-700);
+      background-color: var(--gray-000);
+      border-bottom: 1px solid var(--gray-300);
+    }
+
+    td {
+      vertical-align: top;
+      @include mixins-lib.rfonts(14, 22, 400);
+      color: var(--gray-800);
+      border-bottom: 1px solid var(--gray-200);
+    }
+
+    tbody tr:hover td {
+      background-color: var(--gray-100);
+    }
+
+    .seq {
+      width: 80px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .client {
+      width: 26%;
+    }
+
+    .created {
+      width: 200px;
+      white-space: nowrap;
+    }
+
+    .operations {
+      width: 160px;
+    }
+
+    // Client keys can be long; show one line and the full key on hover.
+    td.client {
+      white-space: nowrap;
+
+      > span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+    }
+
+    .client_key {
+      @include mixins-lib.ellipsis;
+    }
+
+    td.message {
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .change_tag {
+    flex: none;
+    padding: 0 4px;
+    @include mixins-lib.rfonts(11, 18, 400);
+    color: var(--gray-800);
+    background-color: var(--gray-100);
+    border: 1px solid var(--gray-300);
+    border-radius: 4px;
+  }
+
+  .change_muted {
+    color: var(--gray-600);
+  }
+
+  .changes_more {
+    display: flex;
+    justify-content: center;
+    padding: variables.$spacing_16 0 variables.$spacing_24;
+  }
 }
 
 @keyframes toast {

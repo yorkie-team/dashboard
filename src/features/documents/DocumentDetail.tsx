@@ -266,7 +266,7 @@ export function DocumentDetail() {
               History
             </Link>
             <Link to="changes" className="badge" style={{ cursor: 'pointer', textDecoration: 'none' }}>
-              <Icon type="route" />
+              <Icon type="lightning" />
               Changes
             </Link>
             {document.schemaKey && currentProject && (
