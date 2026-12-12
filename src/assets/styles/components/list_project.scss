@@ -18,7 +18,7 @@
     @include mixins-lib.tabletStart() {
       padding-right: 0;
       padding-left: 0;
-      @include mixins-lib.rfonts(8, 8);
+      @include mixins-lib.rfonts(12, 16, 600);
     }
   }
 
@@ -160,4 +160,35 @@
   .connections {
     width: 120px;
   }
+}
+
+.project_skeleton {
+  .card_item .link {
+    display: flex;
+    flex-direction: column;
+    gap: variables.$spacing_16;
+    min-height: 96px;
+    padding: variables.$spacing_24;
+    box-sizing: border-box;
+  }
+
+  .skeleton_bar {
+    display: block;
+    width: 60%;
+    height: 14px;
+    border-radius: 16px;
+    background: var(--gray-300);
+
+    &.is_small {
+      width: 35%;
+      height: 10px;
+    }
+  }
+}
+
+.project_area ~ .placeholder_box .sub_desc {
+  margin-top: variables.$spacing_8;
+  @include mixins-lib.rfonts(14, 20, 400);
+  color: var(--gray-700);
+  text-align: center;
 }
