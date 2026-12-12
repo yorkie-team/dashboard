@@ -7,6 +7,11 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/dashboard/favicon-32x32.png" />
     <link rel="apple-touch-icon" href="/dashboard/favicon-512x512.png" />
     <link rel="manifest" href="/dashboard/manifest.json" />
+    <!-- Fetch the weights every page uses with the HTML, not after the CSS, so text does not reflow when they swap in. -->
+    <link rel="preload" href="/dashboard/assets/fonts/Pretendard-Light.woff" as="font" type="font/woff" crossorigin />
+    <link rel="preload" href="/dashboard/assets/fonts/Pretendard-Regular.woff" as="font" type="font/woff" crossorigin />
+    <link rel="preload" href="/dashboard/assets/fonts/Pretendard-Medium.woff" as="font" type="font/woff" crossorigin />
+    <link rel="preload" href="/dashboard/assets/fonts/Pretendard-SemiBold.woff" as="font" type="font/woff" crossorigin />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
     <title>Dashboard · Yorkie</title>
@@ -68,8 +73,8 @@
       })(window.location);
     </script>
     <!-- End Single Page Apps for GitHub Pages -->
-    <script type="module" crossorigin src="/dashboard/assets/index-CdCG8m6I.js"></script>
-    <link rel="stylesheet" crossorigin href="/dashboard/assets/index-BoGSNQr7.css">
+    <script type="module" crossorigin src="/dashboard/assets/index-hpmTRIaJ.js"></script>
+    <link rel="stylesheet" crossorigin href="/dashboard/assets/index-Kh89zT1c.css">
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
