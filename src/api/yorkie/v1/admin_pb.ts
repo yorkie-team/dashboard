@@ -19,8 +19,8 @@
 // @ts-nocheck
 
 import type { BinaryReadOptions, FieldList, JsonReadOptions, JsonValue, PartialMessage, PlainMessage } from "@bufbuild/protobuf";
-import { Message, proto3, protoInt64, Timestamp } from "@bufbuild/protobuf";
-import { Change, ChannelSummary, DocumentSummary, Member, MetricPoint, Project, RevisionSummary, Rule, Schema, UpdatableProjectFields, User, VersionVector } from "./resources_pb";
+import { Int64Value, Message, proto3, protoInt64, Timestamp } from "@bufbuild/protobuf";
+import { Change, ChangeDigest, ChannelSummary, DocumentSummary, HistoryRange, Member, MetricPoint, Project, RevisionSummary, Rule, Schema, UpdatableProjectFields, User, VersionVector } from "./resources_pb";
 
 /**
  * @generated from enum yorkie.v1.InviteExpireOption
@@ -52,6 +52,36 @@ proto3.util.setEnumType(InviteExpireOption, "yorkie.v1.InviteExpireOption", [
   { no: 1, name: "INVITE_EXPIRE_OPTION_ONE_HOUR" },
   { no: 2, name: "INVITE_EXPIRE_OPTION_TWENTY_FOUR_HOURS" },
   { no: 3, name: "INVITE_EXPIRE_OPTION_SEVEN_DAYS" },
+]);
+
+/**
+ * ChangeView selects how ListChanges returns changes.
+ *
+ * @generated from enum yorkie.v1.ChangeView
+ */
+export enum ChangeView {
+  /**
+   * CHANGE_VIEW_UNSPECIFIED returns full changes, as before the view existed.
+   *
+   * @generated from enum value: CHANGE_VIEW_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: CHANGE_VIEW_FULL = 1;
+   */
+  FULL = 1,
+
+  /**
+   * @generated from enum value: CHANGE_VIEW_DIGEST = 2;
+   */
+  DIGEST = 2,
+}
+// Retrieve enum metadata with: proto3.getEnumType(ChangeView)
+proto3.util.setEnumType(ChangeView, "yorkie.v1.ChangeView", [
+  { no: 0, name: "CHANGE_VIEW_UNSPECIFIED" },
+  { no: 1, name: "CHANGE_VIEW_FULL" },
+  { no: 2, name: "CHANGE_VIEW_DIGEST" },
 ]);
 
 /**
@@ -2105,6 +2135,9 @@ export class ListChangesRequest extends Message<ListChangesRequest> {
   previousSeq = protoInt64.zero;
 
   /**
+   * page_size defaults to 100 and is capped at 1000 when a filter,
+   * expected_epoch or the digest view is set. Otherwise 0 means all changes.
+   *
    * @generated from field: int32 page_size = 3;
    */
   pageSize = 0;
@@ -2113,6 +2146,35 @@ export class ListChangesRequest extends Message<ListChangesRequest> {
    * @generated from field: bool is_forward = 4;
    */
   isForward = false;
+
+  /**
+   * actor_ids and client_keys filter changes by who made them. A change
+   * matches when its actor is in actor_ids or belongs to one of client_keys.
+   * At most 100 filters in total; client keys must be non-empty. A client key
+   * identifies whoever activated a client with it, not an authenticated
+   * person.
+   *
+   * @generated from field: repeated bytes actor_ids = 5;
+   */
+  actorIds: Uint8Array[] = [];
+
+  /**
+   * @generated from field: repeated string client_keys = 6;
+   */
+  clientKeys: string[] = [];
+
+  /**
+   * expected_epoch, when set, makes the request fail with
+   * ErrHistoryCompacted if the document has been compacted since.
+   *
+   * @generated from field: google.protobuf.Int64Value expected_epoch = 7;
+   */
+  expectedEpoch?: bigint;
+
+  /**
+   * @generated from field: yorkie.v1.ChangeView view = 8;
+   */
+  view = ChangeView.UNSPECIFIED;
 
   constructor(data?: PartialMessage<ListChangesRequest>) {
     super();
@@ -2126,6 +2188,10 @@ export class ListChangesRequest extends Message<ListChangesRequest> {
     { no: 2, name: "previous_seq", kind: "scalar", T: 3 /* ScalarType.INT64 */ },
     { no: 3, name: "page_size", kind: "scalar", T: 5 /* ScalarType.INT32 */ },
     { no: 4, name: "is_forward", kind: "scalar", T: 8 /* ScalarType.BOOL */ },
+    { no: 5, name: "actor_ids", kind: "scalar", T: 12 /* ScalarType.BYTES */, repeated: true },
+    { no: 6, name: "client_keys", kind: "scalar", T: 9 /* ScalarType.STRING */, repeated: true },
+    { no: 7, name: "expected_epoch", kind: "message", T: Int64Value },
+    { no: 8, name: "view", kind: "enum", T: proto3.getEnumType(ChangeView) },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): ListChangesRequest {
@@ -2150,9 +2216,36 @@ export class ListChangesRequest extends Message<ListChangesRequest> {
  */
 export class ListChangesResponse extends Message<ListChangesResponse> {
   /**
+   * changes is filled for CHANGE_VIEW_UNSPECIFIED and CHANGE_VIEW_FULL.
+   *
    * @generated from field: repeated yorkie.v1.Change changes = 1;
    */
   changes: Change[] = [];
+
+  /**
+   * digests is filled only for CHANGE_VIEW_DIGEST.
+   *
+   * @generated from field: repeated yorkie.v1.ChangeDigest digests = 2;
+   */
+  digests: ChangeDigest[] = [];
+
+  /**
+   * history is set on every response, including unfiltered ones, where it
+   * is best-effort: it is not re-checked after the changes are read.
+   *
+   * @generated from field: yorkie.v1.HistoryRange history = 3;
+   */
+  history?: HistoryRange;
+
+  /**
+   * next_seq is the anchor for the next page in the same direction: the
+   * returned server_seq farthest from previous_seq, or 0 when there are no
+   * more changes. It is set only for queries that use filters,
+   * expected_epoch or the digest view.
+   *
+   * @generated from field: int64 next_seq = 4;
+   */
+  nextSeq = protoInt64.zero;
 
   constructor(data?: PartialMessage<ListChangesResponse>) {
     super();
@@ -2163,6 +2256,9 @@ export class ListChangesResponse extends Message<ListChangesResponse> {
   static readonly typeName = "yorkie.v1.ListChangesResponse";
   static readonly fields: FieldList = proto3.util.newFieldList(() => [
     { no: 1, name: "changes", kind: "message", T: Change, repeated: true },
+    { no: 2, name: "digests", kind: "message", T: ChangeDigest, repeated: true },
+    { no: 3, name: "history", kind: "message", T: HistoryRange },
+    { no: 4, name: "next_seq", kind: "scalar", T: 3 /* ScalarType.INT64 */ },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): ListChangesResponse {
@@ -2725,6 +2821,80 @@ export class RotateProjectKeysResponse extends Message<RotateProjectKeysResponse
 }
 
 /**
+ * @generated from message yorkie.v1.RotateWebhookSigningKeyRequest
+ */
+export class RotateWebhookSigningKeyRequest extends Message<RotateWebhookSigningKeyRequest> {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id = "";
+
+  constructor(data?: PartialMessage<RotateWebhookSigningKeyRequest>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "yorkie.v1.RotateWebhookSigningKeyRequest";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+    { no: 1, name: "id", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): RotateWebhookSigningKeyRequest {
+    return new RotateWebhookSigningKeyRequest().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): RotateWebhookSigningKeyRequest {
+    return new RotateWebhookSigningKeyRequest().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): RotateWebhookSigningKeyRequest {
+    return new RotateWebhookSigningKeyRequest().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: RotateWebhookSigningKeyRequest | PlainMessage<RotateWebhookSigningKeyRequest> | undefined, b: RotateWebhookSigningKeyRequest | PlainMessage<RotateWebhookSigningKeyRequest> | undefined): boolean {
+    return proto3.util.equals(RotateWebhookSigningKeyRequest, a, b);
+  }
+}
+
+/**
+ * @generated from message yorkie.v1.RotateWebhookSigningKeyResponse
+ */
+export class RotateWebhookSigningKeyResponse extends Message<RotateWebhookSigningKeyResponse> {
+  /**
+   * @generated from field: yorkie.v1.Project project = 1;
+   */
+  project?: Project;
+
+  constructor(data?: PartialMessage<RotateWebhookSigningKeyResponse>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "yorkie.v1.RotateWebhookSigningKeyResponse";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+    { no: 1, name: "project", kind: "message", T: Project },
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): RotateWebhookSigningKeyResponse {
+    return new RotateWebhookSigningKeyResponse().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): RotateWebhookSigningKeyResponse {
+    return new RotateWebhookSigningKeyResponse().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): RotateWebhookSigningKeyResponse {
+    return new RotateWebhookSigningKeyResponse().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: RotateWebhookSigningKeyResponse | PlainMessage<RotateWebhookSigningKeyResponse> | undefined, b: RotateWebhookSigningKeyResponse | PlainMessage<RotateWebhookSigningKeyResponse> | undefined): boolean {
+    return proto3.util.equals(RotateWebhookSigningKeyResponse, a, b);
+  }
+}
+
+/**
  * @generated from message yorkie.v1.ListRevisionsByAdminRequest
  */
 export class ListRevisionsByAdminRequest extends Message<ListRevisionsByAdminRequest> {
@@ -3071,6 +3241,166 @@ export class CompactDocumentByAdminResponse extends Message<CompactDocumentByAdm
 
   static equals(a: CompactDocumentByAdminResponse | PlainMessage<CompactDocumentByAdminResponse> | undefined, b: CompactDocumentByAdminResponse | PlainMessage<CompactDocumentByAdminResponse> | undefined): boolean {
     return proto3.util.equals(CompactDocumentByAdminResponse, a, b);
+  }
+}
+
+/**
+ * @generated from message yorkie.v1.BroadcastByAdminRequest
+ */
+export class BroadcastByAdminRequest extends Message<BroadcastByAdminRequest> {
+  /**
+   * @generated from field: string channel_key = 1;
+   */
+  channelKey = "";
+
+  /**
+   * @generated from field: string topic = 2;
+   */
+  topic = "";
+
+  /**
+   * @generated from field: bytes payload = 3;
+   */
+  payload = new Uint8Array(0);
+
+  constructor(data?: PartialMessage<BroadcastByAdminRequest>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "yorkie.v1.BroadcastByAdminRequest";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+    { no: 1, name: "channel_key", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 2, name: "topic", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 3, name: "payload", kind: "scalar", T: 12 /* ScalarType.BYTES */ },
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): BroadcastByAdminRequest {
+    return new BroadcastByAdminRequest().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): BroadcastByAdminRequest {
+    return new BroadcastByAdminRequest().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): BroadcastByAdminRequest {
+    return new BroadcastByAdminRequest().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: BroadcastByAdminRequest | PlainMessage<BroadcastByAdminRequest> | undefined, b: BroadcastByAdminRequest | PlainMessage<BroadcastByAdminRequest> | undefined): boolean {
+    return proto3.util.equals(BroadcastByAdminRequest, a, b);
+  }
+}
+
+/**
+ * @generated from message yorkie.v1.BroadcastByAdminResponse
+ */
+export class BroadcastByAdminResponse extends Message<BroadcastByAdminResponse> {
+  constructor(data?: PartialMessage<BroadcastByAdminResponse>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "yorkie.v1.BroadcastByAdminResponse";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): BroadcastByAdminResponse {
+    return new BroadcastByAdminResponse().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): BroadcastByAdminResponse {
+    return new BroadcastByAdminResponse().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): BroadcastByAdminResponse {
+    return new BroadcastByAdminResponse().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: BroadcastByAdminResponse | PlainMessage<BroadcastByAdminResponse> | undefined, b: BroadcastByAdminResponse | PlainMessage<BroadcastByAdminResponse> | undefined): boolean {
+    return proto3.util.equals(BroadcastByAdminResponse, a, b);
+  }
+}
+
+/**
+ * RevalidateAccessRequest asks every node to re-check the authorization of
+ * the project's open Watch streams. When keys is empty, every stream of the
+ * project is re-checked; otherwise only the streams watching any of them.
+ *
+ * @generated from message yorkie.v1.RevalidateAccessRequest
+ */
+export class RevalidateAccessRequest extends Message<RevalidateAccessRequest> {
+  /**
+   * @generated from field: repeated string keys = 1;
+   */
+  keys: string[] = [];
+
+  constructor(data?: PartialMessage<RevalidateAccessRequest>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "yorkie.v1.RevalidateAccessRequest";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+    { no: 1, name: "keys", kind: "scalar", T: 9 /* ScalarType.STRING */, repeated: true },
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): RevalidateAccessRequest {
+    return new RevalidateAccessRequest().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): RevalidateAccessRequest {
+    return new RevalidateAccessRequest().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): RevalidateAccessRequest {
+    return new RevalidateAccessRequest().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: RevalidateAccessRequest | PlainMessage<RevalidateAccessRequest> | undefined, b: RevalidateAccessRequest | PlainMessage<RevalidateAccessRequest> | undefined): boolean {
+    return proto3.util.equals(RevalidateAccessRequest, a, b);
+  }
+}
+
+/**
+ * @generated from message yorkie.v1.RevalidateAccessResponse
+ */
+export class RevalidateAccessResponse extends Message<RevalidateAccessResponse> {
+  /**
+   * closed_streams is the number of streams closed across the cluster.
+   *
+   * @generated from field: int32 closed_streams = 1;
+   */
+  closedStreams = 0;
+
+  constructor(data?: PartialMessage<RevalidateAccessResponse>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "yorkie.v1.RevalidateAccessResponse";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+    { no: 1, name: "closed_streams", kind: "scalar", T: 5 /* ScalarType.INT32 */ },
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): RevalidateAccessResponse {
+    return new RevalidateAccessResponse().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): RevalidateAccessResponse {
+    return new RevalidateAccessResponse().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): RevalidateAccessResponse {
+    return new RevalidateAccessResponse().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: RevalidateAccessResponse | PlainMessage<RevalidateAccessResponse> | undefined, b: RevalidateAccessResponse | PlainMessage<RevalidateAccessResponse> | undefined): boolean {
+    return proto3.util.equals(RevalidateAccessResponse, a, b);
   }
 }
 
