@@ -37,6 +37,10 @@ import {
   tooltipTop,
 } from './revisionTimelineModel';
 
+// How long a tooltip stays after the pointer leaves its block, so the pointer
+// can reach it (WCAG 1.4.13).
+const TOOLTIP_GRACE_MS = 200;
+
 export type RevisionTimelineProps = {
   revisions: Array<RevisionSummary>; // newest first, as loaded; may grow when older pages load
   selectedId: string | null; // the revision shown; the range end in range mode
@@ -95,6 +99,36 @@ export function RevisionTimeline({
   useEffect(() => {
     if (!rangeMode) setPendingId(null);
   }, [rangeMode]);
+
+  // The pointer can move from a block onto its tooltip to read a long
+  // description: hiding waits a moment and is cancelled on the tooltip.
+  const hideTimer = useRef<number | null>(null);
+  const cancelHide = () => {
+    if (hideTimer.current === null) return;
+    window.clearTimeout(hideTimer.current);
+    hideTimer.current = null;
+  };
+  const scheduleHide = () => {
+    cancelHide();
+    hideTimer.current = window.setTimeout(() => {
+      hideTimer.current = null;
+      setHoverId(null);
+    }, TOOLTIP_GRACE_MS);
+  };
+  useEffect(() => cancelHide, []);
+
+  // Escape dismisses the tooltip wherever focus is, as it does a pending start.
+  useEffect(() => {
+    if (tipId === null) return;
+    const dismiss = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      cancelHide();
+      setHoverId(null);
+      setFocusTipId(null);
+    };
+    window.addEventListener('keydown', dismiss);
+    return () => window.removeEventListener('keydown', dismiss);
+  }, [tipId]);
 
   // Escape cancels a pending start wherever focus is: Safari does not focus a
   // button on click, so the key may not reach the strip.
@@ -286,8 +320,12 @@ export function RevisionTimeline({
                   aria-pressed={rangeMode ? state.selected || state.compared || state.pending : undefined}
                   aria-describedby={tipId === r.id && r.description ? tooltipId : undefined}
                   onClick={() => handleClick(r.id)}
-                  onPointerEnter={(e) => e.pointerType === 'mouse' && setHoverId(r.id)}
-                  onPointerLeave={() => setHoverId(null)}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType !== 'mouse') return;
+                    cancelHide();
+                    setHoverId(r.id);
+                  }}
+                  onPointerLeave={scheduleHide}
                   onFocus={(e) => {
                     setRovingId(r.id);
                     setFocusTipId(e.currentTarget.matches(':focus-visible') ? r.id : null);
@@ -320,7 +358,14 @@ export function RevisionTimeline({
 
       {tipRevision &&
         createPortal(
-          <div className="revision_timeline_tooltip" id={tooltipId} role="tooltip" ref={tooltipRef}>
+          <div
+            className="revision_timeline_tooltip"
+            id={tooltipId}
+            role="tooltip"
+            ref={tooltipRef}
+            onPointerEnter={cancelHide}
+            onPointerLeave={scheduleHide}
+          >
             <p className="revision_timeline_tooltip_title">
               {revisionTitle(tipRevision.label, getNumber(tipRevision.id))}
             </p>
