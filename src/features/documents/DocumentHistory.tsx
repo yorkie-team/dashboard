@@ -32,6 +32,10 @@ import { useClipboard } from 'hooks';
 import { formatYSON } from 'utils';
 import { getErrorMessage } from './handledError';
 
+// Keep in step with VIRTUALIZE_MIN_LENGTH in CodeBlock.tsx. Above it, the
+// snapshot renders one line per row, so lines cannot wrap.
+const VIRTUALIZE_MIN_LENGTH = 100 * 1024;
+
 export function DocumentHistory() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
@@ -170,6 +174,9 @@ export function DocumentHistory() {
     }
   }, [selectedIndex, list.length, hasMore, isLoadingMore]);
 
+  const snapshotYSON = selectedRevision ? getSnapshotYSON() : '';
+  const canWrap = snapshotYSON.length <= VIRTUALIZE_MIN_LENGTH;
+
   return (
     <div className="detail_content" style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <div className="document_header">
@@ -283,7 +290,14 @@ export function DocumentHistory() {
           <div className="box_right">
             {selectedRevision && (
               <>
-                <Button color="toggle" size="sm" isActive={wrapLines} onClick={() => setWrapLines((prev) => !prev)}>
+                <Button
+                  color="toggle"
+                  size="sm"
+                  isActive={wrapLines && canWrap}
+                  disabled={!canWrap}
+                  title={canWrap ? undefined : 'Large snapshots show one line per row, so lines cannot wrap'}
+                  onClick={() => setWrapLines((prev) => !prev)}
+                >
                   Wrap lines
                 </Button>
                 <Button
@@ -316,7 +330,7 @@ export function DocumentHistory() {
             </div>
           )}
           {selectedRevision ? (
-            <CodeBlock.Code code={getSnapshotYSON()} language="json" withLineNumbers />
+            <CodeBlock.Code code={snapshotYSON} language="json" withLineNumbers />
           ) : (
             <div className="empty_state">
               {list.length > 0
