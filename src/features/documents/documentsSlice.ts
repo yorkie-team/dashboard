@@ -34,6 +34,7 @@ import {
   RPCError,
 } from 'api';
 import { handledError } from './handledError';
+import { MAX_CLIENT_KEYS } from './changes';
 
 export interface DocumentsState {
   list: {
@@ -91,9 +92,25 @@ export type ChangesState = {
   isLoadingMore: boolean;
   // compacted is true when the document was compacted after the query's epoch.
   compacted: boolean;
+  // errorMessage explains a failure the view can describe, e.g. a filter
+  // the server refuses.
+  errorMessage: string | null;
+  // requestId is the request id of the current first page, and
+  // appendRequestId that of the page being appended to it. Responses to any
+  // other request belong to a replaced list and are dropped, even when the
+  // query is the same, e.g. a refetch while an older page is in flight.
+  requestId: string | null;
+  appendRequestId: string | null;
 };
 
 export const ErrHistoryCompacted = 'ErrHistoryCompacted';
+
+// CHANGES_ERROR_MESSAGES describes the ListChanges failures that the view
+// shows inline instead of the global error modal.
+export const CHANGES_ERROR_MESSAGES: Record<string, string> = {
+  ErrTooManyChangeFilters: `Too many client keys. Filter by at most ${MAX_CLIENT_KEYS} keys.`,
+  ErrTooManyActorsToResolve: 'Too many clients have edited this document to filter by key.',
+};
 
 const initialState: DocumentsState = {
   list: {
@@ -129,6 +146,9 @@ const initialState: DocumentsState = {
     status: 'idle',
     isLoadingMore: false,
     compacted: false,
+    errorMessage: null,
+    requestId: null,
+    appendRequestId: null,
   },
 };
 
@@ -258,15 +278,10 @@ export const getChangesPageRequest = (
   };
 };
 
-// isSameChangesQuery reports whether two queries list the same changes, so a
-// response to a query the view has since replaced can be dropped.
-const isSameChangesQuery = (a: ChangesQuery | null, b: ChangesQuery): boolean =>
-  !!a &&
-  a.documentKey === b.documentKey &&
-  a.isForward === b.isForward &&
-  a.previousSeq === b.previousSeq &&
-  a.epoch === b.epoch &&
-  a.clientKeys.join('\n') === b.clientKeys.join('\n');
+// isCurrentChangesRequest reports whether a response belongs to the list the
+// view shows now, i.e. to its first page or to the page being appended.
+const isCurrentChangesRequest = (changes: ChangesState, requestId: string, append: boolean): boolean =>
+  requestId === (append ? changes.appendRequestId : changes.requestId);
 
 export const listChangesAsync = createAppThunk(
   'documents/listChanges',
@@ -406,8 +421,13 @@ export const documentSlice = createSlice({
       state.changes.compacted = false;
       if (append) {
         state.changes.isLoadingMore = true;
+        state.changes.appendRequestId = action.meta.requestId;
         return;
       }
+      state.changes.requestId = action.meta.requestId;
+      state.changes.appendRequestId = null;
+      state.changes.isLoadingMore = false;
+      state.changes.errorMessage = null;
       state.changes.query = query;
       state.changes.status = 'loading';
       state.changes.list = [];
@@ -417,24 +437,39 @@ export const documentSlice = createSlice({
       state.changes.hasMore = false;
     });
     builder.addCase(listChangesAsync.fulfilled, (state, action) => {
-      if (!isSameChangesQuery(state.changes.query, action.meta.arg.query)) return;
+      const { append = false, query } = action.meta.arg;
+      if (!isCurrentChangesRequest(state.changes, action.meta.requestId, append)) return;
       const { digests, history, nextSeq } = action.payload;
-      const { append } = action.meta.arg;
+      // The server sorts every page by server_seq ascending, backward pages
+      // included, so reverse those to keep the list newest first.
+      const rows = query.isForward ? digests : [...digests].reverse();
       state.changes.status = 'idle';
       state.changes.isLoadingMore = false;
-      state.changes.list = append ? [...state.changes.list, ...digests] : digests;
+      state.changes.appendRequestId = null;
+      state.changes.list = append ? [...state.changes.list, ...rows] : rows;
       if (history) state.changes.history = history;
       if (!append) state.changes.epoch = history?.epoch ?? action.meta.arg.query.epoch ?? null;
       state.changes.nextSeq = nextSeq;
       state.changes.hasMore = nextSeq > 0;
     });
     builder.addCase(listChangesAsync.rejected, (state, action) => {
-      if (!isSameChangesQuery(state.changes.query, action.meta.arg.query)) return;
+      const { append = false } = action.meta.arg;
+      if (!isCurrentChangesRequest(state.changes, action.meta.requestId, append)) {
+        // The list this request belonged to is gone, so nobody waits for it.
+        action.meta.isHandledError = true;
+        return;
+      }
       state.changes.isLoadingMore = false;
-      state.changes.status = action.meta.arg.append ? 'idle' : 'failed';
+      state.changes.appendRequestId = null;
+      state.changes.status = append ? 'idle' : 'failed';
       const error = action.payload?.error;
-      if (error instanceof RPCError && error.errorCode === ErrHistoryCompacted) {
+      const errorCode = error instanceof RPCError ? error.errorCode : undefined;
+      if (errorCode === ErrHistoryCompacted) {
         state.changes.compacted = true;
+        state.changes.hasMore = false;
+        action.meta.isHandledError = true;
+      } else if (errorCode && CHANGES_ERROR_MESSAGES[errorCode]) {
+        state.changes.errorMessage = CHANGES_ERROR_MESSAGES[errorCode];
         state.changes.hasMore = false;
         action.meta.isHandledError = true;
       }

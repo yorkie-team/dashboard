@@ -43,6 +43,9 @@ function digest(serverSeq: number): ChangeDigest {
   };
 }
 
+// page builds a response as the server sends it: digests sorted by server_seq
+// ascending in both directions, so a backward page's next_seq is its lowest
+// seq.
 function page(seqs: Array<number>, nextSeq: number, epoch = 3): ChangeDigestPage {
   return { digests: seqs.map(digest), history: { epoch, lastSeq: 10 }, nextSeq };
 }
@@ -64,7 +67,7 @@ describe('listChangesAsync', () => {
 
   it('pages backward from the latest with next_seq and the first epoch', async () => {
     const store = createStore();
-    mockList.mockResolvedValueOnce(page([10, 9], 9));
+    mockList.mockResolvedValueOnce(page([9, 10], 9));
     await store.dispatch(listChangesAsync({ query: latest }));
 
     expect(mockList).toHaveBeenLastCalledWith('doc', {
@@ -78,7 +81,9 @@ describe('listChangesAsync', () => {
     expect(changes.epoch).toEqual(3);
     expect(changes.hasMore).toEqual(true);
 
-    mockList.mockResolvedValueOnce(page([5], 0));
+    expect(changes.list.map((c) => c.serverSeq)).toEqual([10, 9]);
+
+    mockList.mockResolvedValueOnce(page([4, 5], 0));
     await store.dispatch(listChangesAsync({ query: latest, append: true }));
 
     expect(mockList).toHaveBeenLastCalledWith('doc', {
@@ -89,7 +94,7 @@ describe('listChangesAsync', () => {
       expectedEpoch: 3,
     });
     changes = store.getState().documents.changes;
-    expect(changes.list.map((c) => c.serverSeq)).toEqual([10, 9, 5]);
+    expect(changes.list.map((c) => c.serverSeq)).toEqual([10, 9, 5, 4]);
     expect(changes.hasMore).toEqual(false);
   });
 
@@ -106,11 +111,12 @@ describe('listChangesAsync', () => {
       'doc',
       expect.objectContaining({ previousSeq: 6, isForward: true, expectedEpoch: 0 }),
     );
+    expect(store.getState().documents.changes.list.map((c) => c.serverSeq)).toEqual([5, 6, 7]);
   });
 
   it('marks the list compacted on ErrHistoryCompacted and keeps loaded rows', async () => {
     const store = createStore();
-    mockList.mockResolvedValueOnce(page([10, 9], 9));
+    mockList.mockResolvedValueOnce(page([9, 10], 9));
     await store.dispatch(listChangesAsync({ query: latest }));
 
     mockList.mockRejectedValueOnce(new RPCError('9', 'history compacted', undefined, 'ErrHistoryCompacted'));
@@ -127,12 +133,57 @@ describe('listChangesAsync', () => {
     await store.dispatch(listChangesAsync({ query: latest }));
     expect(store.getState().documents.changes).toMatchObject({ compacted: false, epoch: 4 });
 
-    // A late page of a replaced query does not leak into the new list.
-    mockList.mockResolvedValueOnce(page([1], 0, 4));
-    await store.dispatch(listChangesAsync({ query: { ...latest, clientKeys: ['bob'] }, append: true }));
-    expect(store.getState().documents.changes.list.map((c) => c.serverSeq)).toEqual([12]);
-
     store.dispatch(resetChanges());
     expect(store.getState().documents.changes.list).toEqual([]);
+  });
+
+  it('drops a page of an older list after the same query is refetched', async () => {
+    const store = createStore();
+    mockList.mockResolvedValueOnce(page([9, 10], 9));
+    await store.dispatch(listChangesAsync({ query: latest }));
+
+    // Load more is still in flight when the same filter is submitted again.
+    let resolveOld!: (p: ChangeDigestPage) => void;
+    mockList.mockReturnValueOnce(new Promise((resolve) => (resolveOld = resolve)));
+    const oldAppend = store.dispatch(listChangesAsync({ query: latest, append: true }));
+    mockList.mockResolvedValueOnce(page([10, 11], 10));
+    await store.dispatch(listChangesAsync({ query: { ...latest, clientKeys: ['alice'] } }));
+
+    resolveOld(page([7, 8], 7));
+    await oldAppend;
+    let changes = store.getState().documents.changes;
+    expect(changes.list.map((c) => c.serverSeq)).toEqual([11, 10]);
+    expect(changes.nextSeq).toEqual(10);
+    expect(changes.isLoadingMore).toEqual(false);
+
+    // A stale failure is dropped too, without reaching the error modal.
+    let rejectOld!: (err: Error) => void;
+    mockList.mockReturnValueOnce(new Promise((_, reject) => (rejectOld = reject)));
+    const failingAppend = store.dispatch(listChangesAsync({ query: latest, append: true }));
+    mockList.mockResolvedValueOnce(page([11], 0));
+    await store.dispatch(listChangesAsync({ query: latest }));
+    rejectOld(new RPCError('14', 'unavailable'));
+    const action = await failingAppend;
+
+    expect(listChangesAsync.rejected.match(action) && action.meta.isHandledError).toEqual(true);
+    changes = store.getState().documents.changes;
+    expect(changes.status).toEqual('idle');
+    expect(changes.list.map((c) => c.serverSeq)).toEqual([11]);
+  });
+
+  it.each([
+    ['ErrTooManyChangeFilters', 'Too many client keys. Filter by at most 100 keys.'],
+    ['ErrTooManyActorsToResolve', 'Too many clients have edited this document to filter by key.'],
+  ])('shows %s inline', async (code, message) => {
+    const store = createStore();
+    mockList.mockRejectedValueOnce(new RPCError('9', 'rejected', undefined, code));
+    const action = await store.dispatch(listChangesAsync({ query: latest }));
+
+    expect(listChangesAsync.rejected.match(action) && action.meta.isHandledError).toEqual(true);
+    expect(store.getState().documents.changes).toMatchObject({ status: 'failed', errorMessage: message });
+
+    mockList.mockResolvedValueOnce(page([1], 0));
+    await store.dispatch(listChangesAsync({ query: { ...latest, clientKeys: [] } }));
+    expect(store.getState().documents.changes.errorMessage).toBeNull();
   });
 });

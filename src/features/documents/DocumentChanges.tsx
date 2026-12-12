@@ -23,7 +23,7 @@ import { selectCurrentProject } from 'features/projects/projectsSlice';
 import { Button, Icon, SearchBar } from 'components';
 import { ChangeDigest } from 'api';
 import { ChangesQuery, listChangesAsync, resetChanges, selectDocumentChanges } from './documentsSlice';
-import { formatOperationCounts, parseClientKeys } from './changes';
+import { formatOperationCounts, MAX_CLIENT_KEYS, parseClientKeys } from './changes';
 
 // parseAnchor reads the `from` and `epoch` search params that the History
 // view sets to show the changes made after a revision.
@@ -62,9 +62,11 @@ export function DocumentChanges() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { project: currentProject } = useAppSelector(selectCurrentProject);
   const { use24HourClock } = useAppSelector(selectPreferences);
-  const { list, history, status, hasMore, isLoadingMore, compacted, query } = useAppSelector(selectDocumentChanges);
+  const { list, history, status, hasMore, isLoadingMore, compacted, errorMessage, query } =
+    useAppSelector(selectDocumentChanges);
   const [filterInput, setFilterInput] = useState('');
   const [clientKeys, setClientKeys] = useState<Array<string>>([]);
+  const [filterError, setFilterError] = useState('');
 
   const fromParam = searchParams.get('from');
   const epochParam = searchParams.get('epoch');
@@ -89,7 +91,13 @@ export function DocumentChanges() {
 
   const handleFilterSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setClientKeys(parseClientKeys(filterInput));
+    const keys = parseClientKeys(filterInput);
+    if (keys.length > MAX_CLIENT_KEYS) {
+      setFilterError(`Filter by at most ${MAX_CLIENT_KEYS} client keys; ${keys.length} were given.`);
+      return;
+    }
+    setFilterError('');
+    setClientKeys(keys);
   };
 
   const loadMore = () => {
@@ -128,9 +136,17 @@ export function DocumentChanges() {
           placeholder="Filter by client keys (comma separated)"
           autoComplete="off"
           value={filterInput}
-          onChange={(e) => setFilterInput(e.target.value)}
+          onChange={(e) => {
+            setFilterInput(e.target.value);
+            setFilterError('');
+          }}
           onSubmit={handleFilterSubmit}
         />
+        {filterError && (
+          <p className="changes_filter_error" role="alert">
+            {filterError}
+          </p>
+        )}
         <p className="changes_range">
           {history && (
             <>
@@ -190,7 +206,13 @@ export function DocumentChanges() {
             {clientKeys.length > 0 ? 'No changes by these client keys.' : 'No changes found.'}
           </div>
         )}
-        {status === 'failed' && !compacted && <div className="changes_empty">Failed to load changes.</div>}
+        {errorMessage ? (
+          <div className="changes_empty" role="alert">
+            {errorMessage}
+          </div>
+        ) : (
+          status === 'failed' && !compacted && <div className="changes_empty">Failed to load changes.</div>
+        )}
         {hasMore && (
           <div className="changes_more">
             <Button outline size="sm" onClick={loadMore} disabled={isLoadingMore}>
@@ -211,6 +233,11 @@ export function DocumentChanges() {
         .changes_toolbar {
           padding: 16px 20px 8px;
           flex-shrink: 0;
+        }
+        .changes_filter_error {
+          margin-top: 8px;
+          font-size: 12px;
+          color: var(--red-0, #d92d20);
         }
         .changes_range {
           margin-top: 8px;

@@ -4227,8 +4227,10 @@ export class RevisionSummary extends Message<RevisionSummary> {
   createdAt?: Timestamp;
 
   /**
-   * server_seq and epoch locate the revision in the change history. Both are
-   * 0 for revisions created before they were recorded.
+   * server_seq and epoch locate the document state this revision was taken
+   * at. Pass them to ListChanges as previous_seq and expected_epoch to list
+   * the changes made since. Both are 0 for revisions created before v0.7.32;
+   * a server_seq of 0 means the revision has no anchor.
    *
    * @generated from field: int64 server_seq = 6;
    */

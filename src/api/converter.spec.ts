@@ -16,10 +16,14 @@
 
 import { describe, it, expect } from 'vitest';
 import { UpdatableProjectFields } from './types';
-import { fromErrorCode, toUpdatableProjectFields } from './converter';
+import { fromChangeDigest, fromErrorCode, toUpdatableProjectFields } from './converter';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ErrorInfo } from '@buf/googleapis_googleapis.bufbuild_es/google/rpc/error_details_pb';
-import { UpdatableProjectFields as PbUpdatableProjectFields } from './yorkie/v1/resources_pb';
+import { Timestamp } from '@bufbuild/protobuf';
+import {
+  ChangeDigest as PbChangeDigest,
+  UpdatableProjectFields as PbUpdatableProjectFields,
+} from './yorkie/v1/resources_pb';
 
 // Text inputs hand their values to the API as strings even where the type says number.
 const fromInput = (fields: Record<string, string>) => fields as unknown as UpdatableProjectFields;
@@ -108,5 +112,39 @@ describe('fromErrorCode', () => {
 
   it('returns undefined when the error has no code', () => {
     expect(fromErrorCode(new ConnectError('rejected', Code.FailedPrecondition))).toBeUndefined();
+  });
+});
+
+describe('fromChangeDigest', () => {
+  it('converts the actor ID to hex and created_at to seconds', () => {
+    const digest = fromChangeDigest(
+      new PbChangeDigest({
+        serverSeq: BigInt(42),
+        clientSeq: 3,
+        lamport: BigInt(7),
+        actorId: new Uint8Array([0x0a, 0xff, 0x00, 0x01]),
+        clientKey: 'alice',
+        message: 'edit',
+        createdAt: new Timestamp({ seconds: BigInt(1700000000), nanos: 0 }),
+        operationCounts: { edit: 2 },
+      }),
+    );
+
+    expect(digest).toEqual({
+      serverSeq: 42,
+      clientSeq: 3,
+      lamport: 7,
+      actorId: '0aff0001',
+      clientKey: 'alice',
+      system: false,
+      compactedBase: false,
+      message: 'edit',
+      createdAt: 1700000000,
+      operationCounts: { edit: 2 },
+    });
+  });
+
+  it('leaves createdAt 0 when the timestamp is missing', () => {
+    expect(fromChangeDigest(new PbChangeDigest({ serverSeq: BigInt(1) })).createdAt).toEqual(0);
   });
 });

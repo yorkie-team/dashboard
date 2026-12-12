@@ -24,6 +24,10 @@ export function formatOperationCounts(counts: Record<string, number>): string {
     .join(' · ');
 }
 
+// MAX_CLIENT_KEYS is the most client keys one ListChanges request may filter
+// by; the server rejects more with ErrTooManyChangeFilters.
+export const MAX_CLIENT_KEYS = 100;
+
 // parseClientKeys splits a filter input into distinct client keys. Keys are
 // separated by commas or whitespace.
 export function parseClientKeys(input: string): Array<string> {
