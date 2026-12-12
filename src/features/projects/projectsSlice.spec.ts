@@ -18,7 +18,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { configureStore } from '@reduxjs/toolkit';
 import { FieldViolation, RPCError, RPCStatusCode } from 'api/types';
 import { Project, getProject, interceptor } from 'api';
-import projectsReducer, { updateProjectAsync, setCurrentProjectAsync, getProjectAsync } from './projectsSlice';
+import projectsReducer, {
+  updateProjectAsync,
+  setCurrentProjectAsync,
+  getProjectAsync,
+  getProjectStatsAsync,
+} from './projectsSlice';
 
 vi.mock('api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('api')>()),
@@ -177,5 +182,27 @@ describe('getProjectAsync', () => {
     state = projectsReducer(state, getProjectAsync.fulfilled(projectA, 'r2', 'a'));
 
     expect(state.detail.project).toEqual(projectA);
+  });
+});
+
+describe('getProjectStatsAsync.rejected', () => {
+  const reject = (code: RPCStatusCode) => {
+    const action = getProjectStatsAsync.rejected(
+      null,
+      'req',
+      'oneweek',
+      { error: new RPCError(String(code), 'x') },
+      { isHandledError: false },
+    );
+    const state = projectsReducer(undefined, action);
+    return { status: state.stats.status, isHandledError: action.meta.isHandledError };
+  };
+
+  it('leaves the failure to the inline notice of Overview', () => {
+    expect(reject(RPCStatusCode.UNAVAILABLE)).toEqual({ status: 'failed', isHandledError: true });
+  });
+
+  it('leaves an expired session to the global handler', () => {
+    expect(reject(RPCStatusCode.UNAUTHENTICATED)).toEqual({ status: 'failed', isHandledError: false });
   });
 });

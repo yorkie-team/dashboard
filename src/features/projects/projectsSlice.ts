@@ -288,8 +288,13 @@ export const projectsSlice = createSlice({
       state.stats.status = 'idle';
       state.stats.stats = action.payload;
     });
-    builder.addCase(getProjectStatsAsync.rejected, (state) => {
+    builder.addCase(getProjectStatsAsync.rejected, (state, action) => {
       state.stats.status = 'failed';
+      // The global handler signs the user out of an expired session.
+      const error = action.payload?.error;
+      if (error instanceof RPCError && Number(error.code) === RPCStatusCode.UNAUTHENTICATED) return;
+      // Overview shows the failure in place with a retry button; a modal would cover it.
+      action.meta.isHandledError = true;
     });
     builder.addCase(createProjectAsync.pending, (state) => {
       state.create.status = 'loading';
