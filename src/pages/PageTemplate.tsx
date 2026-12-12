@@ -21,6 +21,7 @@ import { getPageTitle } from 'utils/pageTitle';
 import { Header } from './Header';
 import { Footer } from './Footer';
 import { ErrorModal } from 'features/globalError/ErrorModal';
+import { SkipLink } from 'components/SkipLink/SkipLink';
 
 export function PageTemplate({
   className = '',
@@ -40,8 +41,9 @@ export function PageTemplate({
 
   return (
     <div className={`wrap ${className}`}>
+      <SkipLink />
       <Header className={headerClassName} />
-      <main className="container">
+      <main className="container" id="main_content">
         <div className={contentClassName ? `content ${contentClassName}` : 'content'}>{children}</div>
         <ErrorModal />
       </main>
