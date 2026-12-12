@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { forwardRef, ReactNode } from 'react';
+import { forwardRef, HTMLAttributes, KeyboardEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import classNames from 'classnames';
 
@@ -25,22 +25,98 @@ type DropdownProps = {
   shadow?: ShadowSize;
   className?: string;
   children: ReactNode;
-};
+} & Omit<HTMLAttributes<HTMLDivElement>, 'children'>;
 type DropdownRef = HTMLDivElement;
 
-export const Dropdown = forwardRef<DropdownRef, DropdownProps>(({ children, large, shadow, className }, ref) => {
-  const shadowClass = shadow ? `shadow_${shadow}` : '';
+const MENU_ITEM_SELECTOR = '[role^="menuitem"], .dropdown_title a, .dropdown_title button';
 
-  return (
-    <div ref={ref} className={classNames('dropdown', className, shadowClass, { dropdown_l: large })}>
-      {children}
-    </div>
+/**
+ * `getMenuItems` returns the focusable menu items inside the given container,
+ * in document order. Links in a dropdown title are included so arrow keys can
+ * reach actions like "Create new project".
+ */
+export function getMenuItems(container: HTMLElement | null): Array<HTMLElement> {
+  if (!container) return [];
+  return Array.from(container.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR)).filter(
+    (el) => !el.hasAttribute('disabled') && el.getAttribute('aria-disabled') !== 'true',
   );
-}) as any;
+}
+
+/**
+ * `focusMenuItem` moves focus to the first, last or currently selected item
+ * of the menu inside the container. `selected` falls back to the first item.
+ */
+export function focusMenuItem(container: HTMLElement | null, position: 'first' | 'last' | 'selected') {
+  const items = getMenuItems(container);
+  if (!items.length) return;
+  if (position === 'last') {
+    items[items.length - 1].focus();
+    return;
+  }
+  const selected = position === 'selected' && items.find((el) => el.getAttribute('aria-checked') === 'true');
+  (selected || items[0]).focus();
+}
+
+// Roving focus: ArrowUp/ArrowDown wrap through items, Home/End jump to the
+// ends, and Space activates link items like Enter does.
+function handleMenuKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+  const items = getMenuItems(e.currentTarget);
+  if (!items.length) return;
+  const index = items.indexOf(document.activeElement as HTMLElement);
+  let next: HTMLElement | undefined;
+  switch (e.key) {
+    case 'ArrowDown':
+      next = items[(index + 1) % items.length];
+      break;
+    case 'ArrowUp':
+      next = items[index <= 0 ? items.length - 1 : index - 1];
+      break;
+    case 'Home':
+      next = items[0];
+      break;
+    case 'End':
+      next = items[items.length - 1];
+      break;
+    case ' ':
+      if (index >= 0 && items[index].tagName === 'A') {
+        e.preventDefault();
+        items[index].click();
+      }
+      return;
+    default:
+      return;
+  }
+  e.preventDefault();
+  next.focus();
+}
+
+export const Dropdown = forwardRef<DropdownRef, DropdownProps>(
+  ({ children, large, shadow, className, onKeyDown, ...restProps }, ref) => {
+    const shadowClass = shadow ? `shadow_${shadow}` : '';
+
+    return (
+      <div
+        ref={ref}
+        className={classNames('dropdown', className, shadowClass, { dropdown_l: large })}
+        {...restProps}
+        onKeyDown={(e) => {
+          onKeyDown && onKeyDown(e);
+          if (!e.defaultPrevented) handleMenuKeyDown(e);
+        }}
+      >
+        {children}
+      </div>
+    );
+  },
+) as any;
 Dropdown.displayName = 'Dropdown';
 
 function List({ children }: { children: ReactNode }) {
-  return <ul className="dropdown_list">{children}</ul>;
+  return (
+    <ul className="dropdown_list" role="menu">
+      {children}
+    </ul>
+  );
 }
 
 function Item({
@@ -48,6 +124,7 @@ function Item({
   as = 'button',
   href = '',
   border,
+  selected,
   onClick,
 }: {
   children: ReactNode;
@@ -55,26 +132,31 @@ function Item({
   href?: string;
   onClick?: React.MouseEventHandler<HTMLButtonElement | HTMLAnchorElement>;
   border?: boolean;
+  // Marks the item as the current choice of a single-select menu (sort, period, role).
+  selected?: boolean;
 }) {
+  const itemProps = selected === undefined ? { role: 'menuitem' } : { role: 'menuitemradio', 'aria-checked': selected };
+
   return (
     <li
       className={classNames('dropdown_item', {
         has_border: border,
       })}
       style={{ display: 'block' }}
+      role="none"
     >
       {as === 'a' && (
-        <a href={href} className="dropdown_menu">
+        <a href={href} className="dropdown_menu" {...itemProps}>
           {children}
         </a>
       )}
       {as === 'link' && (
-        <Link to={href} className="dropdown_menu" onClick={onClick}>
+        <Link to={href} className="dropdown_menu" onClick={onClick} {...itemProps}>
           {children}
         </Link>
       )}
       {as === 'button' && (
-        <button onClick={onClick} className="dropdown_menu" type="button">
+        <button onClick={onClick} className="dropdown_menu" type="button" {...itemProps}>
           {children}
         </button>
       )}
