@@ -764,5 +764,10 @@
     &::placeholder {
       color: var(--gray-300);
     }
+
+    // Floating-label inputs show the label instead of the placeholder, as on the light theme.
+    &.label_in_input::placeholder {
+      color: transparent;
+    }
   }
 }
