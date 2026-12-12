@@ -36,6 +36,7 @@ import { getErrorMessage } from './handledError';
 import { RevisionTimeline } from './RevisionTimeline';
 import { RevisionDiffView } from './RevisionDiffView';
 import { useSnapshotDiff } from './useSnapshotDiff';
+import { DocumentHistoryHeader } from './DocumentHistoryHeader';
 import { describeChangeRange, pickBaseId, HistoryView } from './historyCompare';
 
 // Keep in step with VIRTUALIZE_MIN_LENGTH in CodeBlock.tsx. Above it, the
@@ -355,16 +356,7 @@ export function DocumentHistory() {
 
   return (
     <div className="detail_content history_page">
-      <div className="document_header">
-        <div className="title_box">
-          <Link to=".." relative="path" className="btn_back" aria-label="Back to document">
-            <Icon type="arrowBack" />
-          </Link>
-          <div className="title_inner">
-            <strong className="title">{documentKey} - History</strong>
-          </div>
-        </div>
-      </div>
+      <DocumentHistoryHeader documentKey={documentKey} current="revisions" />
 
       {/* Revision Timeline */}
       <div className="revision_slider_container">

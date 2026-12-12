@@ -15,15 +15,16 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { fromUnixTime, format } from 'date-fns';
 import { useAppDispatch, useAppSelector } from 'app/hooks';
 import { selectPreferences } from 'features/users/usersSlice';
 import { selectCurrentProject } from 'features/projects/projectsSlice';
-import { Button, Icon, SearchBar } from 'components';
+import { Button, SearchBar } from 'components';
 import { ChangeDigest } from 'api';
 import { ChangesQuery, listChangesAsync, resetChanges, selectDocumentChanges } from './documentsSlice';
 import { formatOperationCounts, MAX_CLIENT_KEYS, parseClientKeys } from './changes';
+import { DocumentHistoryHeader } from './DocumentHistoryHeader';
 
 // parseAnchor reads the `from` and `epoch` search params that the History
 // view sets to show the changes made after a revision.
@@ -130,16 +131,7 @@ export function DocumentChanges() {
 
   return (
     <div className="detail_content document_changes">
-      <div className="document_header">
-        <div className="title_box">
-          <Link to=".." relative="path" className="btn_back" aria-label="Back to document">
-            <Icon type="arrowBack" />
-          </Link>
-          <div className="title_inner">
-            <strong className="title">{documentKey} - Changes</strong>
-          </div>
-        </div>
-      </div>
+      <DocumentHistoryHeader documentKey={documentKey} current="changes" />
 
       <div className="changes_toolbar">
         <SearchBar
