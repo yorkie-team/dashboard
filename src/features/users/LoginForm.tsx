@@ -16,15 +16,14 @@
 
 import { useEffect, useCallback } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate, useLocation } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from 'app/hooks';
 import { LoginFields, selectUsers, loginUser } from './usersSlice';
 import { Button, InputTextBox } from 'components';
 
-export function LoginForm() {
+// LoginForm signs the user in. PublicRoute then sends the user on to the page
+// they came from. A username given, as right after signing up, is filled in.
+export function LoginForm({ username = '' }: { username?: string }) {
   const dispatch = useAppDispatch();
-  const navigate = useNavigate();
-  const location = useLocation();
   const {
     register,
     formState: { errors: formErrors },
@@ -32,13 +31,13 @@ export function LoginForm() {
     setError,
   } = useForm<LoginFields>({
     defaultValues: {
-      username: '',
+      username,
       password: '',
     },
   });
 
   const {
-    login: { isSuccess, status, error },
+    login: { status, error },
   } = useAppSelector(selectUsers);
 
   const onSubmit = useCallback(
@@ -53,13 +52,6 @@ export function LoginForm() {
     setError(error.target, { type: 'custom', message: error.message }, { shouldFocus: true });
   }, [error, setError]);
 
-  useEffect(() => {
-    if (isSuccess) {
-      const { from } = (location.state as { from: string }) || { from: '/' };
-      navigate(from);
-    }
-  }, [navigate, isSuccess, location]);
-
   return (
     <form className="form" onSubmit={handleSubmit(onSubmit)}>
       <fieldset>
@@ -71,7 +63,7 @@ export function LoginForm() {
           placeholder="Username"
           {...register('username', { required: 'Username is required' })}
           autoComplete="off"
-          autoFocus
+          autoFocus={!username}
           state={formErrors.username ? 'error' : 'normal'}
           helperText={(formErrors.username && formErrors.username.message) || ''}
         />
@@ -82,6 +74,7 @@ export function LoginForm() {
           floatingLabel={true}
           placeholder="Password"
           {...register('password', { required: 'Password is required' })}
+          autoFocus={!!username}
           state={formErrors.password ? 'error' : 'normal'}
           helperText={(formErrors.password && formErrors.password.message) || ''}
         />

@@ -77,6 +77,28 @@
     }
   }
 
+  // The notice of why the user is here, such as a sign-out or a new account,
+  // takes the place of the error, in the color of the text.
+  .login_notice {
+    margin-top: variables.$spacing_48;
+    @include mixins-lib.rfonts(14, 22, 400);
+    color: var(--gray-800);
+    text-align: center;
+
+    @include mixins-lib.tabletStart() {
+      padding: 0 28px;
+    }
+
+    @include mixins-lib.mobileStart() {
+      padding: 0;
+    }
+
+    & + .box_signin .btn:first-child,
+    & + .form {
+      margin-top: variables.$spacing_16;
+    }
+  }
+
   .form {
     margin-top: variables.$spacing_48;
 

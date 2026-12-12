@@ -14,13 +14,17 @@
  * limitations under the License.
  */
 
-import React from 'react';
+import { Link, useLocation } from 'react-router-dom';
 
 import { SignupForm } from 'features/users';
+import { AuthLocationState, readAuthState } from 'features/users/authRedirect';
 import { PageTemplate } from './PageTemplate';
 import { Icon, Button } from 'components';
 
 export function SignupPage() {
+  const location = useLocation();
+  const loginState: AuthLocationState = { from: readAuthState(location.state).from };
+
   return (
     <PageTemplate className="join_page">
       <Icon type="logo3d" className="icon_logo" fill />
@@ -28,9 +32,9 @@ export function SignupPage() {
       <SignupForm />
       <div className="box_bottom">
         <Button.Box fullWidth={true}>
-          <Button as="link" href="/login" outline={true}>
-            Sign in
-          </Button>
+          <Link to="/login" state={loginState} className="btn btn_line">
+            <span className="text">Sign in</span>
+          </Link>
         </Button.Box>
       </div>
     </PageTemplate>

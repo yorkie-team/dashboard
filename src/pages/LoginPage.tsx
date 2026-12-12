@@ -15,21 +15,28 @@
  */
 
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { LoginForm } from 'features/users';
 import { useAuthProviders } from 'features/users/useAuthProviders';
 import { LOGIN_ERROR_PARAM, loginErrorMessage } from 'features/users/loginError';
+import { AuthLocationState, LOGIN_NOTICE_PARAM, loginNoticeMessage, readAuthState } from 'features/users/authRedirect';
 import { PageTemplate } from './PageTemplate';
 import { Icon, Button } from 'components';
 
 export function LoginPage() {
   const { status, passwordLogin, providers } = useAuthProviders();
+  const location = useLocation();
+  const authState = readAuthState(location.state);
   const [searchParams, setSearchParams] = useSearchParams();
-  const [withUsername, setWithUsername] = useState(false);
+  // Right after signing up, the user signs in with the new username.
+  const [withUsername, setWithUsername] = useState(!!authState.username);
   const loaded = status === 'loaded';
   const hasProviders = providers.length > 0;
   const showForm = loaded && passwordLogin && (withUsername || !hasProviders);
   const errorMessage = loginErrorMessage(searchParams.get(LOGIN_ERROR_PARAM));
+  const noticeMessage = !errorMessage && loginNoticeMessage(authState.notice ?? searchParams.get(LOGIN_NOTICE_PARAM));
+  // Signing up keeps the page to go back to, so an invite link still works.
+  const signupState: AuthLocationState = { from: authState.from };
 
   // The error of a provider login belongs to the provider options. Once the
   // user switches to a username instead, it is dropped, so that it is not read
@@ -48,6 +55,9 @@ export function LoginPage() {
     <PageTemplate className="login_page">
       <Icon type="logo3d" className="icon_logo" fill />
       <h2 className="title">Sign in to Yorkie</h2>
+      <p className={noticeMessage ? 'login_notice' : 'blind'} role="status">
+        {noticeMessage}
+      </p>
       {errorMessage && (
         <div className="input_guide login_error" role="alert">
           <Icon type="input" />
@@ -78,7 +88,7 @@ export function LoginPage() {
 
       {showForm && (
         <>
-          <LoginForm />
+          <LoginForm username={authState.username} />
           {hasProviders && (
             <Button.Box fullWidth style={{ marginTop: '1rem' }}>
               <Button
@@ -96,9 +106,9 @@ export function LoginPage() {
       {loaded && passwordLogin && (
         <div className="box_bottom">
           <Button.Box fullWidth>
-            <Button as="link" href="/signup" outline>
-              Sign up
-            </Button>
+            <Link to="/signup" state={signupState} className="btn btn_line">
+              <span className="text">Sign up</span>
+            </Link>
           </Button.Box>
         </div>
       )}

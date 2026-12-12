@@ -20,6 +20,7 @@ import * as api from 'api';
 import { User, RPCStatusCode, RPCError, AuthProviders } from 'api/types';
 import { fallbackAuthProviders } from './authProviders';
 import { RootState } from 'app/store';
+import { LogoutReason } from './authRedirect';
 
 export interface UsersState {
   isAuthenticated: boolean;
@@ -41,6 +42,7 @@ export interface UsersState {
   };
   logout: {
     isSuccess: boolean;
+    reason: LogoutReason;
   };
   signup: {
     isSuccess: boolean;
@@ -115,6 +117,7 @@ const initialState: UsersState = {
   },
   logout: {
     isSuccess: false,
+    reason: 'signed-out',
   },
   deleteAccount: {
     isSuccess: false,
@@ -166,7 +169,8 @@ export const loginUser = createAppThunk<User, LoginFields>('users/login', async 
   return user!;
 });
 
-export const logoutUser = createAppThunk<void, void>('users/logout', async () => {
+// logoutUser signs the user out. The reason is told on the login page.
+export const logoutUser = createAppThunk<void, LogoutReason | void>('users/logout', async () => {
   await api.logOut();
 });
 
@@ -274,8 +278,9 @@ export const usersSlice = createSlice({
         action.meta.isHandledError = true;
       }
     });
-    builder.addCase(logoutUser.fulfilled, (state) => {
+    builder.addCase(logoutUser.fulfilled, (state, action) => {
       state.logout.isSuccess = true;
+      state.logout.reason = action.meta.arg || 'signed-out';
       state.isAuthenticated = false;
       state.username = '';
       state.login.status = 'idle';
