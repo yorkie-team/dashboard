@@ -99,7 +99,8 @@ async function main() {
 
   const render = () => {
     button.textContent = \`count is \${doc.getRoot().counter.getValue()}\`;
-    people.textContent = \`\${doc.getPresences().length} people here\`;
+    const count = doc.getPresences().length;
+    people.textContent = \`\${count} \${count === 1 ? 'person' : 'people'} here\`;
   };
   doc.subscribe(render);
   doc.subscribe('presence', render);
@@ -160,7 +161,9 @@ export default function App() {
       <button onClick={() => update((root) => root.counter.increase(1))}>
         count is {String(root.counter.getValue())}
       </button>
-      <p>{presences.length} people here</p>
+      <p>
+        {presences.length} {presences.length === 1 ? 'person' : 'people'} here
+      </p>
     </>
   );
 }`;
@@ -207,7 +210,8 @@ function scriptSteps({ rpcAddr, apiKey, sdkVersion }: QuickStartContext): Array<
 
         const render = () => {
           button.textContent = \`count is \${doc.getRoot().counter.getValue()}\`;
-          people.textContent = \`\${doc.getPresences().length} people here\`;
+          const count = doc.getPresences().length;
+          people.textContent = \`\${count} \${count === 1 ? 'person' : 'people'} here\`;
         };
         doc.subscribe(render);
         doc.subscribe('presence', render);

@@ -33,13 +33,18 @@ function statusLine(state: VerifyState, docKey: string): string {
   }
 }
 
-function connectedSentence(attached: number, docKey: string): string {
+function connectedSentence(attached: number, counter: number | undefined, docKey: string): string {
   if (attached === 0) {
     return `${docKey} exists, but no app has it open. Open your app again to see it here.`;
   }
   const clients = attached === 1 ? '1 client has' : `${attached} clients have`;
-  return `${clients} ${docKey} open. Click the button in one tab and watch the count change in the other.`;
+  const count = counter === undefined ? '' : ` The counter is at ${counter}.`;
+  return `${clients} ${docKey} open.${count}`;
 }
+
+// STILL_WAITING_AFTER is how long the step waits before it suggests what to
+// check, in case the app cannot reach Yorkie.
+const STILL_WAITING_AFTER = 45_000;
 
 // QuickStartVerify is the last Quick Start step. It watches the project for
 // the Quick Start document and tells the user when their app has connected.
@@ -48,6 +53,15 @@ export function QuickStartVerify({ projectName, docKey }: { projectName: string;
   const [state, setState] = useState<VerifyState>({ status: 'checking' });
   const pollerRef = useRef<VerifyPoller | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const [stillWaiting, setStillWaiting] = useState(false);
+  const waiting = state.status === 'waiting';
+
+  useEffect(() => {
+    setStillWaiting(false);
+    if (!waiting) return;
+    const timer = setTimeout(() => setStillWaiting(true), STILL_WAITING_AFTER);
+    return () => clearTimeout(timer);
+  }, [waiting]);
 
   useEffect(() => {
     setState({ status: 'checking' });
@@ -69,6 +83,8 @@ export function QuickStartVerify({ projectName, docKey }: { projectName: string;
     };
   }, [projectName, docKey]);
 
+  // A document nobody has open reads as idle, not connected.
+  const panelStatus = state.status === 'connected' && state.attached === 0 ? 'idle' : state.status;
   const documentPath = `/projects/${encodeURIComponent(projectName)}/documents/${encodeURIComponent(docKey)}`;
 
   return (
@@ -77,7 +93,7 @@ export function QuickStartVerify({ projectName, docKey }: { projectName: string;
       <p className="qs_step_desc">
         Run the app, then open it in two browser tabs. Click the button in one and watch the other.
       </p>
-      <div className="qs_verify_panel" data-status={state.status} ref={panelRef} tabIndex={-1}>
+      <div className="qs_verify_panel" data-status={panelStatus} ref={panelRef} tabIndex={-1}>
         <p className="qs_verify_status">
           <span className="qs_verify_dot" aria-hidden="true" />
           <span role="status" aria-live="polite">
@@ -87,9 +103,19 @@ export function QuickStartVerify({ projectName, docKey }: { projectName: string;
         {state.status === 'waiting' && (
           <p className="qs_verify_detail">This updates by itself as soon as your app opens {docKey}.</p>
         )}
+        {state.status === 'waiting' && stillWaiting && (
+          <div className="qs_verify_trouble">
+            <p className="qs_verify_detail">Still waiting? Check that:</p>
+            <ul>
+              <li>the app is running and its browser console shows no errors,</li>
+              <li>the code uses this project's API key and the rpcAddr shown above,</li>
+              <li>it attaches the document {docKey}.</li>
+            </ul>
+          </div>
+        )}
         {state.status === 'connected' && (
           <>
-            <p className="qs_verify_detail">{connectedSentence(state.attached, docKey)}</p>
+            <p className="qs_verify_detail">{connectedSentence(state.attached, state.counter, docKey)}</p>
             <div className="qs_verify_actions">
               <Button as="link" href={documentPath} outline size="sm">
                 Open {docKey}

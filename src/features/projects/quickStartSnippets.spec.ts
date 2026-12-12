@@ -55,7 +55,7 @@ describe('getQuickStartSteps', () => {
     expect(all).not.toContain('my-first-document');
     expect(all).not.toContain('deactivate');
     expect(all).toContain('counter');
-    expect(all).toContain('people here');
+    expect(all).toContain("'person' : 'people'} here");
   });
 
   it('installs the right package for each npm track', () => {

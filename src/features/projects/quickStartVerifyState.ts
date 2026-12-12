@@ -22,7 +22,7 @@ import type { DocumentSummary } from 'api/types';
 export type VerifyState =
   | { status: 'checking' }
   | { status: 'waiting' }
-  | { status: 'connected'; attached: number }
+  | { status: 'connected'; attached: number; counter?: number }
   | { status: 'error'; message: string };
 
 export const VERIFY_POLL_INTERVAL = 3000;
@@ -48,7 +48,22 @@ export function isNotFound(error: unknown): boolean {
 // does not return presences, so the count is the attached clients: one per
 // open tab, plus any that left without detaching until the server drops them.
 export function fromDocument(doc: DocumentSummary): VerifyState {
-  return { status: 'connected', attached: doc.attachedClients };
+  return { status: 'connected', attached: doc.attachedClients, counter: readCounter(doc.root) };
+}
+
+// readCounter reads the Quick Start demo's shared counter from the document
+// root, so the page can follow the clicks made in the user's app.
+export function readCounter(root: string): number | undefined {
+  try {
+    const value: unknown = JSON.parse(root);
+    if (value && typeof value === 'object' && 'counter' in value) {
+      const counter = (value as { counter: unknown }).counter;
+      if (typeof counter === 'number') return counter;
+    }
+  } catch {
+    // A root that is not JSON has no counter to show.
+  }
+  return undefined;
 }
 
 // fromError maps a failed fetch: a missing document means the app has not

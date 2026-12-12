@@ -17,7 +17,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { DocumentSummary } from 'api/types';
-import { createVerifyPoller, fromDocument, fromError, isTransient, VerifyState } from './quickStartVerifyState';
+import {
+  createVerifyPoller,
+  fromDocument,
+  fromError,
+  isTransient,
+  readCounter,
+  VerifyState,
+} from './quickStartVerifyState';
 
 function doc(overrides: Partial<DocumentSummary> = {}): DocumentSummary {
   return {
@@ -43,8 +50,20 @@ describe('verify state', () => {
     expect(fromError(new Error('offline'))).toEqual({ status: 'error', message: 'offline' });
   });
 
-  it('counts the attached clients', () => {
+  it('counts the attached clients and reads the demo counter', () => {
     expect(fromDocument(doc({ attachedClients: 2 }))).toEqual({ status: 'connected', attached: 2 });
+    expect(fromDocument(doc({ attachedClients: 1, root: '{"counter":3}' }))).toEqual({
+      status: 'connected',
+      attached: 1,
+      counter: 3,
+    });
+  });
+
+  it('reads the counter only when it is a number', () => {
+    expect(readCounter('{"counter":0}')).toBe(0);
+    expect(readCounter('{"counter":"x"}')).toBeUndefined();
+    expect(readCounter('{}')).toBeUndefined();
+    expect(readCounter('')).toBeUndefined();
   });
 
   it('treats network and availability failures as transient', () => {

@@ -45,6 +45,14 @@
     background: var(--red-0);
   }
 
+  &_trouble ul {
+    margin-top: 4px;
+    padding-left: 20px;
+    list-style: disc;
+    @include mixins-lib.rfonts(14, 22, 400);
+    color: var(--gray-700);
+  }
+
   &_detail {
     max-width: 70ch;
     @include mixins-lib.rfonts(14, 22, 400);
