@@ -290,6 +290,16 @@ export function DocumentHistory() {
           <div className="box_right">
             {selectedRevision && (
               <>
+                {selectedRevision.serverSeq > 0 && (
+                  <Link
+                    to={`../changes?from=${selectedRevision.serverSeq}&epoch=${selectedRevision.epoch}`}
+                    relative="path"
+                    className="badge"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    Changes since this version
+                  </Link>
+                )}
                 <Button
                   color="toggle"
                   size="sm"

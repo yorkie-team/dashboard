@@ -21,6 +21,8 @@ import {
   Presence,
   Schema,
   RevisionSummary,
+  ChangeDigest,
+  HistoryRange,
   ChannelSummary,
   Member,
 } from './types';
@@ -46,6 +48,8 @@ import {
   Schema as PbSchema,
   Change as PbChange,
   RevisionSummary as PbRevisionSummary,
+  ChangeDigest as PbChangeDigest,
+  HistoryRange as PbHistoryRange,
   UpdatableProjectFields as PbUpdatableProjectFields,
   UpdatableProjectFields_AuthWebhookMethods as PbProjectFields_AuthWebhookMethods,
   UpdatableProjectFields_EventWebhookEvents as PbProjectFields_EventWebhookEvents,
@@ -300,6 +304,33 @@ export function fromRevisionSummary(pbRevision: PbRevisionSummary): RevisionSumm
     description: pbRevision.description,
     snapshot: pbRevision.snapshot,
     createdAt: fromTimestamp(pbRevision.createdAt!),
+    serverSeq: Number(pbRevision.serverSeq),
+    epoch: Number(pbRevision.epoch),
+  };
+}
+
+// fromChangeDigest converts the given Protobuf format to model format.
+export function fromChangeDigest(pbDigest: PbChangeDigest): ChangeDigest {
+  return {
+    serverSeq: Number(pbDigest.serverSeq),
+    clientSeq: pbDigest.clientSeq,
+    lamport: Number(pbDigest.lamport),
+    actorId: Array.from(pbDigest.actorId, (b) => b.toString(16).padStart(2, '0')).join(''),
+    clientKey: pbDigest.clientKey,
+    system: pbDigest.system,
+    compactedBase: pbDigest.compactedBase,
+    message: pbDigest.message,
+    createdAt: pbDigest.createdAt ? fromTimestamp(pbDigest.createdAt) : 0,
+    operationCounts: { ...pbDigest.operationCounts },
+  };
+}
+
+// fromHistoryRange converts the given Protobuf format to model format.
+export function fromHistoryRange(pbHistory: PbHistoryRange): HistoryRange {
+  return {
+    epoch: Number(pbHistory.epoch),
+    lastSeq: Number(pbHistory.lastSeq),
+    compactedAt: pbHistory.compactedAt ? fromTimestamp(pbHistory.compactedAt) : undefined,
   };
 }
 

@@ -18,7 +18,7 @@ import { Document, OpSource, VersionVector } from '@yorkie-js/sdk';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { AdminService } from './yorkie/v1/admin_connect';
-import { InviteExpireOption } from './yorkie/v1/admin_pb';
+import { ChangeView, InviteExpireOption } from './yorkie/v1/admin_pb';
 import { InterceptorBuilder } from './interceptor';
 import {
   User,
@@ -33,6 +33,7 @@ import {
   ProjectStats,
   Schema,
   RevisionSummary,
+  ChangeDigestPage,
 } from './types';
 import * as converter from './converter';
 import { isAuthProviders } from 'features/users/authProviders';
@@ -426,6 +427,36 @@ export async function restoreRevision(projectName: string, documentKey: string, 
     documentKey,
     revisionId,
   });
+}
+
+// listChangeDigests fetches a page of change digests of the given document.
+// When expectedEpoch is set, the server fails the request with
+// ErrHistoryCompacted if the document was compacted since that epoch.
+export async function listChangeDigests(
+  documentKey: string,
+  options: {
+    previousSeq: number;
+    pageSize: number;
+    isForward: boolean;
+    clientKeys?: Array<string>;
+    expectedEpoch?: number;
+  },
+): Promise<ChangeDigestPage> {
+  const { previousSeq, pageSize, isForward, clientKeys = [], expectedEpoch } = options;
+  const res = await client.listChanges({
+    documentKey,
+    previousSeq: BigInt(previousSeq),
+    pageSize,
+    isForward,
+    clientKeys,
+    expectedEpoch: expectedEpoch === undefined ? undefined : BigInt(expectedEpoch),
+    view: ChangeView.DIGEST,
+  });
+  return {
+    digests: res.digests.map((digest) => converter.fromChangeDigest(digest)),
+    history: res.history ? converter.fromHistoryRange(res.history) : undefined,
+    nextSeq: Number(res.nextSeq),
+  };
 }
 
 // createInvite creates an invite token to join a project as a member.

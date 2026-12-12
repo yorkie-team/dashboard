@@ -42,6 +42,40 @@ export type RevisionSummary = {
   description: string;
   snapshot: string;
   createdAt: number;
+  // serverSeq and epoch locate the revision in the change history; both are 0
+  // for revisions created before the server recorded them.
+  serverSeq: number;
+  epoch: number;
+};
+
+// ChangeDigest is the metadata of a stored change without its operations.
+export type ChangeDigest = {
+  serverSeq: number;
+  clientSeq: number;
+  lamport: number;
+  actorId: string;
+  clientKey: string;
+  system: boolean;
+  compactedBase: boolean;
+  message: string;
+  createdAt: number;
+  operationCounts: Record<string, number>;
+};
+
+// HistoryRange describes which part of a document's change history is
+// available. A server_seq is only meaningful within an epoch.
+export type HistoryRange = {
+  epoch: number;
+  lastSeq: number;
+  compactedAt?: number;
+};
+
+// ChangeDigestPage is one page of ListChanges in the digest view. nextSeq is
+// the anchor of the next page in the same direction, or 0 when there is none.
+export type ChangeDigestPage = {
+  digests: Array<ChangeDigest>;
+  history?: HistoryRange;
+  nextSeq: number;
 };
 
 export type Schema = {

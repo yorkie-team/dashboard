@@ -17,3 +17,4 @@
 export * from './DocumentList';
 export * from './DocumentDetail';
 export * from './DocumentHistory';
+export * from './DocumentChanges';

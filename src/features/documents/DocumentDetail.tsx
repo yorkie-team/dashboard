@@ -265,6 +265,10 @@ export function DocumentDetail() {
               <Icon type="play" />
               History
             </Link>
+            <Link to="changes" className="badge" style={{ cursor: 'pointer', textDecoration: 'none' }}>
+              <Icon type="route" />
+              Changes
+            </Link>
             {document.schemaKey && currentProject && (
               <Link
                 to={schemaPath(currentProject.name, document.schemaKey)}

@@ -28,6 +28,10 @@ import {
   getRevision,
   restoreRevision,
   RevisionSummary,
+  listChangeDigests,
+  ChangeDigest,
+  HistoryRange,
+  RPCError,
 } from 'api';
 import { handledError } from './handledError';
 
@@ -57,7 +61,39 @@ export interface DocumentsState {
     isLoadingMore: boolean;
     offset: number;
   };
+  changes: ChangesState;
 }
+
+// ChangesQuery is what the Changes view asks for. Every page of one query uses
+// the same filter and direction, and the epoch of its first page.
+export type ChangesQuery = {
+  documentKey: string;
+  clientKeys: Array<string>;
+  isForward: boolean;
+  // previousSeq is the exclusive anchor of the first page: 0 means the latest
+  // change going backward, or the first change going forward.
+  previousSeq: number;
+  // epoch, when set, pins the first page to an epoch, e.g. a revision's.
+  epoch?: number;
+};
+
+export type ChangesState = {
+  query: ChangesQuery | null;
+  list: Array<ChangeDigest>;
+  history: HistoryRange | null;
+  // epoch is the epoch of the first page; later pages pass it as
+  // expected_epoch so that a compaction between pages fails instead of
+  // returning seqs from a different history.
+  epoch: number | null;
+  nextSeq: number;
+  hasMore: boolean;
+  status: 'idle' | 'loading' | 'failed';
+  isLoadingMore: boolean;
+  // compacted is true when the document was compacted after the query's epoch.
+  compacted: boolean;
+};
+
+export const ErrHistoryCompacted = 'ErrHistoryCompacted';
 
 const initialState: DocumentsState = {
   list: {
@@ -83,10 +119,22 @@ const initialState: DocumentsState = {
     isLoadingMore: false,
     offset: 0,
   },
+  changes: {
+    query: null,
+    list: [],
+    history: null,
+    epoch: null,
+    nextSeq: 0,
+    hasMore: false,
+    status: 'idle',
+    isLoadingMore: false,
+    compacted: false,
+  },
 };
 
 const DOCUMENTS_LIMIT = 15;
 const HISTORIES_LIMIT = 20;
+export const CHANGES_PAGE_SIZE = 50;
 
 export const listDocumentsAsync = createAppThunk(
   'documents/listDocuments',
@@ -185,6 +233,55 @@ export const restoreRevisionAsync = createAppThunk(
   }),
 );
 
+// getChangesPageRequest returns the ListChanges arguments of the next page of
+// the given changes state, or of the first page when `append` is false.
+export const getChangesPageRequest = (
+  query: ChangesQuery,
+  changes: Pick<ChangesState, 'epoch' | 'nextSeq'>,
+  append: boolean,
+): { previousSeq: number; pageSize: number; isForward: boolean; clientKeys: Array<string>; expectedEpoch?: number } => {
+  if (!append) {
+    return {
+      previousSeq: query.previousSeq,
+      pageSize: CHANGES_PAGE_SIZE,
+      isForward: query.isForward,
+      clientKeys: query.clientKeys,
+      expectedEpoch: query.epoch,
+    };
+  }
+  return {
+    previousSeq: changes.nextSeq,
+    pageSize: CHANGES_PAGE_SIZE,
+    isForward: query.isForward,
+    clientKeys: query.clientKeys,
+    expectedEpoch: changes.epoch ?? query.epoch,
+  };
+};
+
+// isSameChangesQuery reports whether two queries list the same changes, so a
+// response to a query the view has since replaced can be dropped.
+const isSameChangesQuery = (a: ChangesQuery | null, b: ChangesQuery): boolean =>
+  !!a &&
+  a.documentKey === b.documentKey &&
+  a.isForward === b.isForward &&
+  a.previousSeq === b.previousSeq &&
+  a.epoch === b.epoch &&
+  a.clientKeys.join('\n') === b.clientKeys.join('\n');
+
+export const listChangesAsync = createAppThunk(
+  'documents/listChanges',
+  async (
+    params: { query: ChangesQuery; append?: boolean },
+    thunkAPI: any,
+  ): Promise<{ digests: Array<ChangeDigest>; history: HistoryRange | null; nextSeq: number }> => {
+    const { query, append = false } = params;
+    const changes = (thunkAPI.getState() as RootState).documents.changes;
+    const request = getChangesPageRequest(query, changes, append);
+    const page = await listChangeDigests(query.documentKey, request);
+    return { digests: page.digests, history: page.history ?? null, nextSeq: page.nextSeq };
+  },
+);
+
 export const getPaginationData = <T extends {}>(params: {
   data: Array<T>;
   isForward: boolean;
@@ -217,6 +314,9 @@ export const documentSlice = createSlice({
   reducers: {
     resetRevisions: (state) => {
       state.revisions = initialState.revisions;
+    },
+    resetChanges: (state) => {
+      state.changes = initialState.changes;
     },
   },
   extraReducers: (builder) => {
@@ -301,6 +401,44 @@ export const documentSlice = createSlice({
         state.revisions.status = 'failed';
       }
     });
+    builder.addCase(listChangesAsync.pending, (state, action) => {
+      const { query, append } = action.meta.arg;
+      state.changes.compacted = false;
+      if (append) {
+        state.changes.isLoadingMore = true;
+        return;
+      }
+      state.changes.query = query;
+      state.changes.status = 'loading';
+      state.changes.list = [];
+      state.changes.history = null;
+      state.changes.epoch = null;
+      state.changes.nextSeq = 0;
+      state.changes.hasMore = false;
+    });
+    builder.addCase(listChangesAsync.fulfilled, (state, action) => {
+      if (!isSameChangesQuery(state.changes.query, action.meta.arg.query)) return;
+      const { digests, history, nextSeq } = action.payload;
+      const { append } = action.meta.arg;
+      state.changes.status = 'idle';
+      state.changes.isLoadingMore = false;
+      state.changes.list = append ? [...state.changes.list, ...digests] : digests;
+      if (history) state.changes.history = history;
+      if (!append) state.changes.epoch = history?.epoch ?? action.meta.arg.query.epoch ?? null;
+      state.changes.nextSeq = nextSeq;
+      state.changes.hasMore = nextSeq > 0;
+    });
+    builder.addCase(listChangesAsync.rejected, (state, action) => {
+      if (!isSameChangesQuery(state.changes.query, action.meta.arg.query)) return;
+      state.changes.isLoadingMore = false;
+      state.changes.status = action.meta.arg.append ? 'idle' : 'failed';
+      const error = action.payload?.error;
+      if (error instanceof RPCError && error.errorCode === ErrHistoryCompacted) {
+        state.changes.compacted = true;
+        state.changes.hasMore = false;
+        action.meta.isHandledError = true;
+      }
+    });
     builder.addCase(getRevisionAsync.pending, (state) => {
       state.revisions.status = 'loading';
     });
@@ -314,10 +452,11 @@ export const documentSlice = createSlice({
   },
 });
 
-export const { resetRevisions } = documentSlice.actions;
+export const { resetRevisions, resetChanges } = documentSlice.actions;
 
 export const selectDocumentList = (state: RootState) => state.documents.list;
 export const selectDocumentDetail = (state: RootState) => state.documents.detail;
 export const selectDocumentRevisions = (state: RootState) => state.documents.revisions;
+export const selectDocumentChanges = (state: RootState) => state.documents.changes;
 
 export default documentSlice.reducer;
