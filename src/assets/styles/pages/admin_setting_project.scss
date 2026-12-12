@@ -38,6 +38,11 @@
     @include mixins-lib.tabletStart() {
       display: none;
     }
+
+    // Match the project tab bar's type size.
+    .navigator_item {
+      @include mixins-lib.rfonts(15, 22, 500);
+    }
   }
 
   // Anchor jumps land below the sticky header and tab bar instead of under them.
@@ -79,7 +84,15 @@
     }
   }
 
+  // One content column for every section: headings, labels, descriptions, inputs, tables and
+  // buttons share its left and right edges. A fixed basis also keeps the column from resizing
+  // while the members table loads.
   .box_right {
+    @include mixins-lib.pcStart() {
+      flex: 0 1 640px;
+      min-width: 0;
+    }
+
     @include mixins-lib.tabletStart() {
       width: 100%;
       padding: 0 variables.$spacing_32;
@@ -193,13 +206,9 @@
     }
   }
 
-  .sub_info {
-    padding: 0 variables.$spacing_8;
-  }
-
   .sub_title {
     margin-top: variables.$spacing_48;
-    @include mixins-lib.rfonts(14, 22, 500);
+    @include mixins-lib.rfonts(16, 24, 600);
     color: var(--gray-800);
 
     &:first-of-type {
@@ -215,9 +224,9 @@
 
     .guide {
       // Keep descriptions under ~80 characters per line; ch is wider than an average letter.
-      max-width: 62ch;
+      max-width: 68ch;
       margin-top: variables.$spacing_8;
-      @include mixins-lib.rfonts(13, 18, 400);
+      @include mixins-lib.rfonts(14, 22, 400);
       color: var(--gray-700);
 
       .darkmode & {
@@ -258,25 +267,32 @@
       width: 100%;
       padding-top: variables.$spacing_16;
 
+      // Fill the content column and start the value at the label's edge.
       .input {
-        @include mixins-lib.tabletStart() {
-          width: 100%;
-          margin-right: 0;
-        }
+        flex: 1 1 auto;
+        width: 100%;
+        min-width: 0;
+        margin-right: 0;
+        padding-left: 0;
       }
 
-      .btn_box {
+      // Cancel/Save sit beside the input; the gap replaces the input's own right margin.
+      .input_inner {
+        gap: 12px;
+      }
+
+      .input_guide {
+        padding-left: 0;
+      }
+
+      .input_inner .btn_box {
         margin-top: 0;
+        margin-left: 0;
 
         @include mixins-lib.mobileStart() {
           margin-top: variables.$spacing_16;
-          padding: 0 variables.$spacing_8;
         }
       }
-    }
-
-    &_inner {
-      margin-left: -(variables.$spacing_8);
     }
 
     &_toggle_box {
@@ -312,7 +328,6 @@
     display: flex;
     align-items: flex-start;
     gap: variables.$spacing_8;
-    max-width: 62ch;
     margin-top: variables.$spacing_16;
     padding: variables.$spacing_8 12px;
     border: 1px solid var(--gray-300);
@@ -331,12 +346,9 @@
   .webhook {
     .webhook_methods,
     .webhook_events {
+      // .sub_desc aligns items to the start; stretch so the method grid spans the column.
+      align-self: stretch;
       margin-top: variables.$spacing_24;
-      padding: 0 variables.$spacing_8;
-
-      @include mixins-lib.tabletStart() {
-        padding: 0;
-      }
     }
 
     .webhook_method_group + .webhook_method_group {
@@ -357,7 +369,7 @@
       display: grid;
       // Wide enough for the longest label plus the "Success" helper text the
       // toggle shows beside it after a save.
-      grid-template-columns: repeat(2, minmax(0, 300px));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: variables.$spacing_16 variables.$spacing_24;
       margin-top: variables.$spacing_8;
 
@@ -442,7 +454,16 @@
       td {
         padding: variables.$spacing_16;
         text-align: left;
-        @include mixins-lib.rfonts(13, 18, 400);
+        @include mixins-lib.rfonts(14, 22, 400);
+
+        // Cell text lines up with the column edges like the rest of the form.
+        &:first-child {
+          padding-left: 0;
+        }
+
+        &:last-child {
+          padding-right: 0;
+        }
       }
 
       thead {

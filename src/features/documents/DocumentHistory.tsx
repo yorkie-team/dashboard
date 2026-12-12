@@ -220,7 +220,7 @@ export function DocumentHistory() {
         </div>
 
         {list.length === 0 ? (
-          <div className="no_revisions">{hasLoaded ? 'No revisions found' : ''}</div>
+          <div className="no_revisions">{hasLoaded ? 'No revisions found' : '\u00a0'}</div>
         ) : (
           <div className="slider_controls">
             <Button
@@ -403,6 +403,9 @@ export function DocumentHistory() {
           /* A long label and the count wrap onto separate lines instead of overflowing. */
           flex-wrap: wrap;
           gap: 4px 12px;
+          /* Holds one line while the revisions load, so the slider below does not move. */
+          min-height: 18px;
+          line-height: 18px;
         }
         
         .revision_title {

@@ -182,6 +182,9 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key]);
 
+  // Until the project arrives no page has been asked for, so the list shows the skeleton instead of an empty state.
+  const isLoading = status === 'loading' || !projectName;
+  const isLoaded = status === 'idle' && !!projectName;
   const deletedCount = deleteResults?.filter((result) => result.error === null).length ?? 0;
   const failedResults = deleteResults?.filter((result) => result.error !== null) ?? [];
   const rangeStart = (page - 1) * PAGE_SIZE + 1;
@@ -243,6 +246,9 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
                 type="button"
                 className="btn_all_check"
                 aria-label="Select all documents"
+                // Hidden rather than removed while there are no rows, so the header keeps its columns.
+                disabled={!documents.length}
+                style={documents.length ? undefined : { visibility: 'hidden' }}
                 aria-pressed={documents.length > 0 && selectedDocKeys.length === documents.length}
                 onClick={() => {
                   if (selectedDocKeys.length === documents.length) {
@@ -253,50 +259,23 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
                   setSelectedDocKeys(documents.map((doc) => doc.key));
                 }}
               >
-                {documents.length ? 'Select All' : ''}
+                Select All
               </button>
             </span>
           </div>
         )}
-        {status === 'loading' && (
+        {isLoading && (
           <div className="box_skeleton">
             <p className="blind">Loading</p>
-            <div className="box_flex">
-              <div className="skeleton"></div>
-              <div className="skeleton is_small"></div>
-              <div className="skeleton"></div>
-              <div className="skeleton is_small"></div>
-            </div>
-            <div className="box_flex">
-              <div className="skeleton"></div>
-              <div className="skeleton is_small"></div>
-              <div className="skeleton"></div>
-              <div className="skeleton is_small"></div>
-            </div>
-            <div className="box_flex">
-              <div className="skeleton"></div>
-              <div className="skeleton is_small"></div>
-              <div className="skeleton"></div>
-              <div className="skeleton is_small"></div>
-            </div>
-            <div className="box_flex">
-              <div className="skeleton"></div>
-              <div className="skeleton is_small"></div>
-              <div className="skeleton"></div>
-              <div className="skeleton is_small"></div>
-            </div>
-            <div className="box_flex">
-              <div className="skeleton"></div>
-              <div className="skeleton is_small"></div>
-              <div className="skeleton"></div>
-              <div className="skeleton is_small"></div>
-            </div>
-            <div className="box_flex">
-              <div className="skeleton"></div>
-              <div className="skeleton is_small"></div>
-              <div className="skeleton"></div>
-              <div className="skeleton is_small"></div>
-            </div>
+            {/* One row per document a page holds, so the page keeps its height when the rows arrive. */}
+            {Array.from({ length: PAGE_SIZE }, (_, i) => (
+              <div className="box_flex" key={i}>
+                <div className="skeleton"></div>
+                <div className="skeleton is_small"></div>
+                <div className="skeleton"></div>
+                <div className="skeleton is_small"></div>
+              </div>
+            ))}
           </div>
         )}
         {status === 'failed' && (
@@ -308,7 +287,7 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
             </p>
           </div>
         )}
-        {status === 'idle' && (
+        {isLoaded && (
           <ul className="tbody_list">
             {documents.map((document) => {
               const { key, attachedClients, updatedAt, schemaKey } = document;
@@ -316,7 +295,9 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
                 <li key={key} className="tbody_item">
                   <Link to={`./${key}`} className={classNames('link', { is_active: key === documentKey })}>
                     <span className="td id">
-                      {key}
+                      <span className="key" title={isDetailOpen ? key : undefined}>
+                        {key}
+                      </span>
                       {schemaKey && <span className="badge">{schemaKey}</span>}
                     </span>
                     {!isDetailOpen && (
@@ -360,7 +341,7 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
             })}
           </ul>
         )}
-        {status === 'idle' && documents.length === 0 && (
+        {isLoaded && documents.length === 0 && (
           <div className="placeholder_box no_bg">
             <p className="desc">
               {queryType === 'search'

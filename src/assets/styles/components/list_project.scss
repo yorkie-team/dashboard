@@ -167,9 +167,14 @@
     display: flex;
     flex-direction: column;
     gap: variables.$spacing_16;
-    min-height: 96px;
+    // Same height as a loaded project card, so the list below does not jump when it arrives.
+    min-height: 148px;
     padding: variables.$spacing_24;
     box-sizing: border-box;
+
+    @include mixins-lib.tabletStart() {
+      min-height: 150px;
+    }
   }
 
   .skeleton_bar {

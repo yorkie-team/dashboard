@@ -50,7 +50,8 @@
 
   .icon {
     display: inline-block;
-    flex: 1 0 auto;
+    // Icons keep their own width; growing would push the text next to them away.
+    flex: 0 0 auto;
     margin-right: 8px;
     vertical-align: top;
 

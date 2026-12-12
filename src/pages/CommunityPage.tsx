@@ -27,8 +27,14 @@ export function CommunityPage() {
       </div>
       <h2 className="title">Join our community</h2>
       <p className="desc">
-        If you have any questions along the way,<br className="br_mo" /> please don’t hesitate to ask us<br className="br_tablet" /> through our<br className="br_mo" /><br className="br_pc" />
-        channels.<br className="br_mo_xs" /> You can sign up for our Discord or<br className="br_mo" /> raise GitHub<br className="br_tablet" /> discussions.
+        If you have any questions along the way,
+        <br className="br_mo" /> please don’t hesitate to ask us
+        <br className="br_tablet" /> through our <br className="br_mo" />
+        <br className="br_pc" />
+        channels.
+        <br className="br_mo_xs" /> You can sign up for our Discord or
+        <br className="br_mo" /> raise GitHub
+        <br className="br_tablet" /> discussions.
       </p>
       <Button.Box>
         <Button

@@ -10,6 +10,13 @@
     }
   }
 
+  // On phones a numbered snippet fills the width, so its first line starts below the copy button.
+  &:has(.line-number) .codeblock {
+    @include mixins-lib.mobileStart() {
+      padding-top: 48px;
+    }
+  }
+
   .btn_area {
     position: absolute;
     right: variables.$spacing_8;
@@ -82,6 +89,8 @@
   .line-content {
     display: table-cell;
     padding: 0 variables.$spacing_16;
+    // Baseline-aligned cells of 12px and 14px text make a row taller than its 24px line height.
+    vertical-align: top;
   }
 
   .line-number {

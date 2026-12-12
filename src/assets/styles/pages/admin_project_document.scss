@@ -96,6 +96,21 @@
     }
   }
 
+  // Below PC the schema form scrolls with the page instead of inside a fixed-height box.
+  .container:has(> .content > .document_detail_area > .schema_detail) {
+    @include mixins-lib.tabletStart() {
+      height: auto;
+      min-height: calc(100vh - 118px);
+    }
+  }
+
+  .document_detail_area:has(> .schema_detail) {
+    @include mixins-lib.tabletStart() {
+      height: auto;
+      overflow-y: visible;
+    }
+  }
+
   .document_list_area .document_table {
     overflow-y: visible;
     flex: none;
@@ -178,8 +193,28 @@
     }
 
     .document_table {
+      padding: 0;
+
+      // Keys start where the search text does and wrap to at most two lines; the full key is in the title.
       .td {
-        padding: variables.$spacing_16 variables.$spacing_32;
+        padding: variables.$spacing_16 variables.$spacing_16 variables.$spacing_16 variables.$spacing_32;
+      }
+
+      // The sidebar lists keys only, so its skeleton keeps just the key bar.
+      .box_skeleton .skeleton {
+        padding-left: variables.$spacing_32;
+
+        &:not(:first-of-type) {
+          display: none;
+        }
+      }
+
+      .key {
+        display: -webkit-box;
+        overflow: hidden;
+        min-width: 0;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
       }
 
       .no_bg .desc {
@@ -254,6 +289,11 @@
     justify-content: space-between;
     padding: 0 variables.$spacing_16;
 
+    // The table drops its side inset below PC; the header follows so both share one edge.
+    @include mixins-lib.tabletStart() {
+      padding: 0;
+    }
+
     .title {
       font-size: 1.8rem;
       line-height: 1.34;
@@ -270,7 +310,12 @@
   .schema_form {
     display: flex;
     flex-direction: column;
-    height: 100%;
+    // Fill the pane, but grow past it on short screens so the editor keeps a usable height;
+    // the detail area scrolls instead.
+    flex: none;
+    min-height: 100%;
+    padding-bottom: variables.$spacing_24;
+    box-sizing: border-box;
 
     .schema_editor_box {
       flex: 1;
@@ -281,7 +326,15 @@
     }
     .schema_editor {
       flex: 1;
-      min-height: 0;
+      min-height: 240px;
+    }
+    // While an existing schema loads, keep its controls' boxes but show only the name and editor frame.
+    &.is_pending {
+      .filter_item,
+      .schema_usage,
+      .btn_area {
+        visibility: hidden;
+      }
     }
     .schema_editor_hint {
       margin-top: variables.$spacing_8;
@@ -329,7 +382,8 @@
       overflow-wrap: anywhere;
     }
     .schema_key {
-      padding: 2px 6px;
+      // 3px + 20px line + 3px + borders = the copy button's 28px, so the pair shares one box height.
+      padding: 3px 6px;
       border: 1px solid var(--gray-300);
       border-radius: 4px;
       background: var(--gray-100);
@@ -343,12 +397,23 @@
         width: 28px;
         height: 28px;
         min-width: 0;
+        min-height: 0;
         padding: 0;
+
+        .icon {
+          width: 16px;
+          height: 16px;
+        }
       }
     }
     .schema_usage_desc {
       @include mixins-lib.rfonts(13, 20);
       color: var(--gray-700);
+
+      // Move the snippet to its own line as a unit instead of splitting it inside the key.
+      code {
+        display: inline-block;
+      }
     }
   }
 
@@ -391,6 +456,23 @@
   .schema_detail {
     .title_inner {
       align-items: center;
+    }
+
+    @include mixins-lib.pcStart() {
+      // The version button makes the row taller than the title; center the 32px more button on it.
+      .btn_more {
+        top: calc(50% - 16px);
+      }
+
+      // New schema: line the back arrow up with the name input, not the label-plus-input block.
+      // 42px = label line (22px) + label gap (16px) + (32px input - 24px arrow) / 2.
+      .title_box:has(.input_field_box) {
+        align-items: flex-start;
+
+        .btn_back {
+          margin-top: 42px;
+        }
+      }
     }
     .filter_item {
       margin-left: variables.$spacing_16;

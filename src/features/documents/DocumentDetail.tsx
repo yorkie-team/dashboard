@@ -19,7 +19,12 @@ import { fromUnixTime, format } from 'date-fns';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from 'app/hooks';
 import { selectPreferences } from 'features/users/usersSlice';
-import { selectDocumentDetail, getDocumentAsync, removeDocumentByAdminAsync, compactDocumentAsync } from './documentsSlice';
+import {
+  selectDocumentDetail,
+  getDocumentAsync,
+  removeDocumentByAdminAsync,
+  compactDocumentAsync,
+} from './documentsSlice';
 import { selectCurrentProject } from 'features/projects/projectsSlice';
 import { Icon, Button, CodeBlock, CopyButton, Popover, Dropdown, Modal } from 'components';
 import { formatNumber, humanFileSize } from 'utils/format';
@@ -89,18 +94,110 @@ export function DocumentDetail() {
     fetchDocument();
   }, [fetchDocument, projectName, documentKey]);
 
+  // The loading, error and loaded states share the header so it keeps its place when the document arrives.
+  // The header is keyed so React keeps its node instead of reusing the loading placeholder in its slot.
+  const titleBox = (
+    <div className="title_box">
+      <Link to="../" className="btn_back" aria-label="Back to documents">
+        <Icon type="arrowBack" />
+      </Link>
+      <div className="title_inner">
+        <strong className="title">{documentKey}</strong>
+        {/* While loading, an invisible date of today keeps the key from reflowing when the real one arrives. */}
+        <span className="date" aria-hidden={!document} style={document ? undefined : { visibility: 'hidden' }}>
+          {format(
+            document ? fromUnixTime(document.updatedAt) : new Date(),
+            `MMM d${!document || new Date().getFullYear() === fromUnixTime(document.updatedAt).getFullYear() ? '' : ', yyyy'}, ${use24HourClock ? 'HH:mm' : 'h:mm a'}`,
+          )}
+        </span>
+      </div>
+
+      <div className="btn_refresh_box">
+        <span className="date" aria-live="polite">
+          {status === 'loading'
+            ? fetchedAt
+              ? 'Refreshing…'
+              : 'Loading…'
+            : fetchedAt && `As of ${format(fetchedAt, use24HourClock ? 'HH:mm:ss' : 'h:mm:ss a')}`}
+        </span>
+        <Button outline size="sm" icon={<Icon type="repeat" />} onClick={fetchDocument} disabled={status === 'loading'}>
+          Refresh
+        </Button>
+      </div>
+
+      {document && (
+        <Popover opened={opened} onChange={setOpened}>
+          <Popover.Target>
+            <button type="button" className="btn btn_more" aria-label="More actions">
+              <Icon type="moreLarge" />
+            </button>
+          </Popover.Target>
+          <Popover.Dropdown>
+            <Dropdown>
+              <Dropdown.Title>More Options</Dropdown.Title>
+              <Dropdown.List>
+                <Dropdown.Item
+                  onClick={async () => {
+                    setOpened(false);
+                    if (document && document.attachedClients > 0) {
+                      setIsCompactModalOpen(true);
+                    } else {
+                      const result = await dispatch(compactDocumentAsync({ documentKey, force: false }));
+                      if (compactDocumentAsync.fulfilled.match(result) && result.payload === false) {
+                        setIsCompactModalOpen(true);
+                      } else if (compactDocumentAsync.fulfilled.match(result)) {
+                        setCompactSuccess(true);
+                        await dispatch(getDocumentAsync({ documentKey }));
+                      }
+                    }
+                  }}
+                >
+                  <Dropdown.Text>Compact Document</Dropdown.Text>
+                </Dropdown.Item>
+                <Dropdown.Item
+                  onClick={() => {
+                    setDeleteError(null);
+                    setIsModalOpen(true);
+                  }}
+                >
+                  <Dropdown.Text highlight>Delete Document</Dropdown.Text>
+                </Dropdown.Item>
+              </Dropdown.List>
+            </Dropdown>
+          </Popover.Dropdown>
+        </Popover>
+      )}
+    </div>
+  );
+
+  const infoList = (
+    <dl className="info_list">
+      <div className="info_item">
+        <dt className="info_title">Clients</dt>
+        <dd className="info_desc">{document ? formatNumber(document.attachedClients) : '\u00a0'}</dd>
+      </div>
+      <div className="info_item right_align">
+        <dt className="info_title">Size</dt>
+        <dd className="info_desc">
+          {document ? (
+            <>
+              live: {humanFileSize((document.docSize?.live?.data ?? 0) + (document.docSize?.live?.meta ?? 0))}, gc:{' '}
+              {humanFileSize((document.docSize?.gc?.data ?? 0) + (document.docSize?.gc?.meta ?? 0))}
+            </>
+          ) : (
+            '\u00a0'
+          )}
+        </dd>
+      </div>
+    </dl>
+  );
+
   if (!document || loadError) {
     return (
       <div className="detail_content">
-        <div className="document_header">
-          <div className="title_box">
-            <Link to="../" className="btn_back" aria-label="Back to documents">
-              <Icon type="arrowBack" />
-            </Link>
-            <div className="title_inner">
-              <strong className="title">{documentKey}</strong>
-            </div>
-          </div>
+        <div className="document_header" key="header">
+          {titleBox}
+          {!loadError && infoList}
         </div>
         {loadError ? (
           <div className="placeholder_box no_bg" role="alert">
@@ -158,96 +255,9 @@ export function DocumentDetail() {
             Document compacted
           </div>
         )}
-        <div className="document_header">
-          <div className="title_box">
-            <Link to="../" className="btn_back" aria-label="Back to documents">
-              <Icon type="arrowBack" />
-            </Link>
-            <div className="title_inner">
-              <strong className="title">{document?.key}</strong>
-              <span className="date">
-                {format(
-                  fromUnixTime(document?.updatedAt!),
-                  `MMM d${new Date().getFullYear() === fromUnixTime(document?.updatedAt!).getFullYear() ? '' : ', yyyy'}, ${use24HourClock ? 'HH:mm' : 'h:mm a'}`,
-                )}
-              </span>
-            </div>
-
-            <div className="btn_refresh_box">
-              {fetchedAt && (
-                <span className="date" aria-live="polite">
-                  {status === 'loading'
-                    ? 'Refreshing…'
-                    : `As of ${format(fetchedAt, use24HourClock ? 'HH:mm:ss' : 'h:mm:ss a')}`}
-                </span>
-              )}
-              <Button
-                outline
-                size="sm"
-                icon={<Icon type="repeat" />}
-                onClick={fetchDocument}
-                disabled={status === 'loading'}
-              >
-                Refresh
-              </Button>
-            </div>
-
-            <Popover opened={opened} onChange={setOpened}>
-              <Popover.Target>
-                <button type="button" className="btn btn_more" aria-label="More actions">
-                  <Icon type="moreLarge" />
-                </button>
-              </Popover.Target>
-              <Popover.Dropdown>
-                <Dropdown>
-                  <Dropdown.Title>More Options</Dropdown.Title>
-                  <Dropdown.List>
-                    <Dropdown.Item
-                      onClick={async () => {
-                        setOpened(false);
-                        if (document && document.attachedClients > 0) {
-                          setIsCompactModalOpen(true);
-                        } else {
-                          const result = await dispatch(
-                            compactDocumentAsync({ documentKey, force: false }),
-                          );
-                          if (compactDocumentAsync.fulfilled.match(result) && result.payload === false) {
-                            setIsCompactModalOpen(true);
-                          } else if (compactDocumentAsync.fulfilled.match(result)) {
-                            setCompactSuccess(true);
-                            await dispatch(getDocumentAsync({ documentKey }));
-                          }
-                        }
-                      }}
-                    >
-                      <Dropdown.Text>Compact Document</Dropdown.Text>
-                    </Dropdown.Item>
-                    <Dropdown.Item
-                      onClick={() => {
-                        setDeleteError(null);
-                        setIsModalOpen(true);
-                      }}
-                    >
-                      <Dropdown.Text highlight>Delete Document</Dropdown.Text>
-                    </Dropdown.Item>
-                  </Dropdown.List>
-                </Dropdown>
-              </Popover.Dropdown>
-            </Popover>
-          </div>
-          <dl className="info_list">
-            <div className="info_item">
-              <dt className="info_title">Clients</dt>
-              <dd className="info_desc">{formatNumber(document?.attachedClients)}</dd>
-            </div>
-            <div className="info_item right_align">
-              <dt className="info_title">Size</dt>
-              <dd className="info_desc">
-                live: {humanFileSize((document.docSize?.live?.data ?? 0) + (document.docSize?.live?.meta ?? 0))}, gc:{' '}
-                {humanFileSize((document.docSize?.gc?.data ?? 0) + (document.docSize?.gc?.meta ?? 0))}
-              </dd>
-            </div>
-          </dl>
+        <div className="document_header" key="header">
+          {titleBox}
+          {infoList}
         </div>
         <div className="codeblock_header">
           <div className="box_left">
@@ -399,9 +409,7 @@ export function DocumentDetail() {
                 color="primary"
                 onClick={async () => {
                   setIsCompactModalOpen(false);
-                  const result = await dispatch(
-                    compactDocumentAsync({ documentKey, force: true }),
-                  );
+                  const result = await dispatch(compactDocumentAsync({ documentKey, force: true }));
                   if (compactDocumentAsync.fulfilled.match(result) && result.payload) {
                     setCompactSuccess(true);
                     await dispatch(getDocumentAsync({ documentKey }));

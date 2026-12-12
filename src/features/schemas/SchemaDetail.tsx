@@ -111,7 +111,7 @@ export function SchemaDetail() {
   const { theme } = useAppSelector(selectPreferences);
   const editorTheme = useMemo(() => schemaEditorTheme(theme.darkMode), [theme.darkMode]);
   const { isSuccess, error } = useAppSelector(selectSchemaCreate);
-  const { schemas } = useAppSelector(selectSchemaDetail);
+  const { schemas, status: detailStatus } = useAppSelector(selectSchemaDetail);
   const { status: removeStatus, error: removeError } = useAppSelector(selectSchemaRemove);
   const { use24HourClock } = useAppSelector(selectPreferences);
   const { project: currentProject } = useAppSelector(selectCurrentProject);
@@ -123,8 +123,10 @@ export function SchemaDetail() {
   const [versionOpened, setVersionOpened] = useState(false);
   const editorViewRef = useRef<EditorView | null>(null);
   const latest = schemas.length > 0 ? schemas[0] : null;
+  // An existing schema is still loading: lay out its page, not the create form, so nothing jumps when it arrives.
+  const pending = !latest && !!schemaName && detailStatus !== 'failed';
   const schemaEditable = !latest || schemaVersion === latest.version;
-  const schemaKey = latest ? `${latest.name}@${schemaVersion}` : '';
+  const schemaKey = latest ? `${latest.name}@${schemaVersion}` : pending ? `${schemaName}@1` : '';
   const problems = useMemo(
     () => (schemaEditable ? checkSchema(schemaBody).problems : []),
     [schemaBody, schemaEditable],
@@ -272,16 +274,16 @@ export function SchemaDetail() {
   return (
     <>
       <div className="detail_content schema_detail">
-        <form onSubmit={handleSubmit(onSubmit)} className="schema_form">
+        <form onSubmit={handleSubmit(onSubmit)} className={classNames('schema_form', { is_pending: pending })}>
           <div className="document_header">
             <div className="title_box">
               <Link to="../" className="btn_back" aria-label="Back to schemas">
                 <Icon type="arrowBack" />
               </Link>
               <div className="title_inner schema_title_inner">
-                {latest ? (
+                {latest || pending ? (
                   <>
-                    <strong className="title">{latest.name}</strong>
+                    <strong className="title">{latest ? latest.name : schemaName}</strong>
                     <div className="filter_item">
                       <Popover opened={versionOpened} onChange={setVersionOpened}>
                         <Popover.Target>
@@ -290,7 +292,7 @@ export function SchemaDetail() {
                             className="btn btn_small filter_desc"
                             aria-label={`Version v${schemaVersion}${schemaEditable ? ', latest' : ''}`}
                           >
-                            <span className="text">v{schemaVersion}</span>
+                            <span className="text">v{latest ? schemaVersion : 1}</span>
                             <Icon type="arrow" className="icon_arrow" />
                           </button>
                         </Popover.Target>
@@ -309,7 +311,7 @@ export function SchemaDetail() {
                                   {schemaVersion === version && <Icon type="check" color="orange_0" />}
                                   <Dropdown.Text>
                                     v{version}
-                                    {version === latest.version && <span className="badge">latest</span>}
+                                    {version === latest?.version && <span className="badge">latest</span>}
                                     <span className="schema_version_date">{formatDate(createdAt)}</span>
                                   </Dropdown.Text>
                                 </Dropdown.Item>
@@ -361,7 +363,7 @@ export function SchemaDetail() {
                 )}
               </div>
             </div>
-            {latest && (
+            {(latest || pending) && (
               <div className="schema_usage">
                 <code className="schema_key">{schemaKey}</code>
                 <CopyButton value={schemaKey} timeout={1000}>
@@ -400,10 +402,10 @@ export function SchemaDetail() {
                 height="100%"
                 style={{ height: '100%' }}
                 theme={editorTheme}
-                value={schemaBody}
+                value={pending ? '' : schemaBody}
                 onChange={onChange}
                 extensions={editorExtensions}
-                editable={schemaEditable}
+                editable={schemaEditable && !pending}
                 onCreateEditor={(view) => {
                   editorViewRef.current = view;
                 }}
@@ -444,14 +446,14 @@ export function SchemaDetail() {
           <div className="btn_area">
             {schemaEditable ? (
               <>
-                <Button type="submit" color="primary" disabled={unchanged}>
-                  {latest ? `Save as v${latest.version + 1}` : 'Create'}
+                <Button type="submit" color="primary" disabled={unchanged || pending}>
+                  {latest ? `Save as v${latest.version + 1}` : pending ? 'Save as v2' : 'Create'}
                 </Button>
-                {latest && (
+                {(latest || pending) && (
                   <span className="desc">
-                    {unchanged
+                    {unchanged || pending
                       ? 'Edit the schema to save a new version.'
-                      : `Documents attached with v${latest.version} or earlier keep that version.`}
+                      : `Documents attached with v${latest?.version} or earlier keep that version.`}
                   </span>
                 )}
               </>
