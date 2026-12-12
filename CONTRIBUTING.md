@@ -22,6 +22,7 @@ This is a rough outline of what a contributor's workflow looks like:
 - Make sure commit messages are in the proper format
 - Push changes in a topic branch to a personal fork of the repository
 - Submit a pull request to yorkie-team/dashboard
+- If the PR changes the UI, include Before → After screenshots in its description. `scripts/capture-before-after.mjs` takes and composes them; see the comment at the top of the script
 - The PR must receive a LGTM from maintainers
 
 Thanks for contributing!
