@@ -42,6 +42,9 @@ import { describeChangeRange, pickBaseId, HistoryView } from './historyCompare';
 // snapshot renders one line per row, so lines cannot wrap.
 const VIRTUALIZE_MIN_LENGTH = 100 * 1024;
 
+// Below this much visible code, switching to a comparison scrolls to it.
+const MIN_VISIBLE_CODE_PX = 200;
+
 const VIEWS: Array<{ value: HistoryView; label: string }> = [
   { value: 'snapshot', label: 'Snapshot' },
   { value: 'diff', label: 'Diff' },
@@ -276,7 +279,18 @@ export function DocumentHistory() {
   const changeRange = baseSummary && selectedSummary ? describeChangeRange(baseSummary, selectedSummary) : null;
 
   // Range mode survives a switch to Snapshot, which then shows the newer end.
-  const handleViewChange = (next: HistoryView) => setView(next);
+  // On a short window the code area starts below the fold; a switch to a
+  // comparison brings it into view when less than about 8 lines of it show.
+  const codeRef = useRef<HTMLDivElement>(null);
+  const handleViewChange = (next: HistoryView) => {
+    setView(next);
+    const code = codeRef.current;
+    if (next === 'snapshot' || !code) return;
+    // The shell's detail area scrolls, and the footer sits below it.
+    const viewBottom = code.closest('.document_detail_area')?.getBoundingClientRect().bottom ?? window.innerHeight;
+    const rect = code.getBoundingClientRect();
+    if (Math.min(rect.bottom, viewBottom) - rect.top < MIN_VISIBLE_CODE_PX) code.scrollIntoView({ block: 'nearest' });
+  };
 
   const handleRangeToggle = (checked: boolean) => {
     setRangeMode(checked);
@@ -321,7 +335,10 @@ export function DocumentHistory() {
     if (status === 'failed' && !isSelectedLoaded) {
       return (
         <div className="empty_state" role="alert">
-          Could not load {shortName(selectedSummary)}. Select it again to retry.
+          Could not load {shortName(selectedSummary)}.{' '}
+          <button type="button" className="history_text_link" onClick={() => handleRevisionClick(selectedSummary.id)}>
+            Retry
+          </button>
         </div>
       );
     }
@@ -476,7 +493,8 @@ export function DocumentHistory() {
                   Wrap lines
                 </Button>
                 <Button
-                  onClick={() => clipboard.copy(snapshotYSON || '{}')}
+                  onClick={() => clipboard.copy(snapshotYSON)}
+                  disabled={!isSelectedLoaded}
                   icon={clipboard.copied ? <Icon type="check" /> : <Icon type="copy" />}
                   color="toggle"
                   outline
@@ -495,7 +513,7 @@ export function DocumentHistory() {
             )}
           </div>
         </div>
-        <div className={`codeblock${wrapLines ? ' is_wrap' : ''}`}>
+        <div ref={codeRef} className={`codeblock${wrapLines ? ' is_wrap' : ''}`}>
           {status === 'loading' && !isComparing && (
             <div className="loading_overlay">
               <div className="loading_text">Loading...</div>
@@ -504,6 +522,17 @@ export function DocumentHistory() {
           {selectedRevision ? (
             isComparing ? (
               renderCompareBody()
+            ) : status === 'failed' && !isSelectedLoaded && selectedSummary ? (
+              <div className="empty_state" role="alert">
+                Could not load {shortName(selectedSummary)}.{' '}
+                <button
+                  type="button"
+                  className="history_text_link"
+                  onClick={() => handleRevisionClick(selectedSummary.id)}
+                >
+                  Retry
+                </button>
+              </div>
             ) : (
               <CodeBlock.Code code={snapshotYSON} language="json" withLineNumbers />
             )

@@ -47,18 +47,19 @@ export function useSnapshotDiff(oldText: string | null, newText: string | null):
   const busyRef = useRef(false);
 
   useEffect(() => {
-    if (oldText === null || newText === null) return;
-    if (state && state.oldText === oldText && state.newText === newText) return;
     const id = ++requestRef.current;
-    if (countLines(oldText) + countLines(newText) <= INLINE_MAX_LINES) {
-      setState({ oldText, newText, result: diffSnapshots(oldText, newText) });
-      return;
-    }
-    // A diff cannot be interrupted, so a worker still busy with a stale pair is
-    // replaced instead of queueing the new pair behind it.
+    // A diff cannot be interrupted, so a worker still busy with a pair that is
+    // no longer wanted is stopped, whatever comes next.
     if (busyRef.current && workerRef.current) {
       workerRef.current.terminate();
       workerRef.current = null;
+      busyRef.current = false;
+    }
+    if (oldText === null || newText === null) return;
+    if (state && state.oldText === oldText && state.newText === newText) return;
+    if (countLines(oldText) + countLines(newText) <= INLINE_MAX_LINES) {
+      setState({ oldText, newText, result: diffSnapshots(oldText, newText) });
+      return;
     }
     if (!workerRef.current) workerRef.current = createWorker();
     const worker = workerRef.current;
@@ -71,10 +72,24 @@ export function useSnapshotDiff(oldText: string | null, newText: string | null):
       busyRef.current = false;
       setState({ oldText, newText, result: event.data.result });
     };
+    // If the worker cannot load or fails, diff here rather than wait forever.
+    const onError = () => {
+      if (requestRef.current !== id) return;
+      busyRef.current = false;
+      worker.terminate();
+      if (workerRef.current === worker) workerRef.current = null;
+      setState({ oldText, newText, result: diffSnapshots(oldText, newText) });
+    };
     worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+    worker.addEventListener('messageerror', onError);
     busyRef.current = true;
     worker.postMessage({ id, oldText, newText });
-    return () => worker.removeEventListener('message', onMessage);
+    return () => {
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+      worker.removeEventListener('messageerror', onError);
+    };
     // state is read only to skip a pair that is already diffed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [oldText, newText]);
