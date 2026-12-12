@@ -232,7 +232,7 @@ export function InviteLink() {
                         onClick={copy}
                         style={{ borderColor: 'var(--orange-dark)' }}
                       >
-                        <span aria-live="polite">{copied ? 'Copied' : 'Copy link'}</span>
+                        {copied ? 'Copied' : 'Copy link'}
                       </Button>
                     )}
                   </CopyButton>

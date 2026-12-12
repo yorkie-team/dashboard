@@ -103,7 +103,8 @@ export function RegisterForm() {
               helperText={errorMessage || PROJECT_NAME_RULE}
               large
             />
-            <p id="projectName-desc" className="blind" aria-live="polite">
+            {/* Description only: the helper text below already announces errors as an alert. */}
+            <p id="projectName-desc" className="blind">
               {errorMessage || PROJECT_NAME_RULE}
             </p>
           </div>
