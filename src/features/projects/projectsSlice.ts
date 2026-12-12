@@ -251,6 +251,8 @@ export const projectsSlice = createSlice({
         }
       }
 
+      // ProjectList shows the failure in place with a retry button.
+      action.meta.isHandledError = true;
       state.list.isInitialized = true;
     });
     builder.addCase(getProjectAsync.pending, (state) => {
