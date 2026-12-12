@@ -30,11 +30,11 @@ export function APIKeys() {
   return (
     <section className="api_area">
       <div className="title_box">
-        <strong className="title">API Keys</strong>
+        <h2 className="title">API Keys</h2>
       </div>
       <div className="api_title">
         <div className="title_box">
-          <strong className="title">Public key</strong>
+          <h3 className="title">Public key</h3>
         </div>
         <p className="desc">
           The public key is used to identify your project when&nbsp;
@@ -72,11 +72,17 @@ export function APIKeys() {
       </div>
       <div className="api_title">
         <div className="title_box">
-          <strong className="title">Secret key</strong>
+          <h3 className="title">Secret key</h3>
         </div>
         <p className="desc">
           The secret key is used to identify and authenticate your project with administrative privileges. It is used to
           call REST APIs from the server side.
+        </p>
+        <p className="api_warning" id="secret-key-warning">
+          <Icon type="lockSmall" />
+          <span>
+            Keep the secret key on your server. Never put it in browser or mobile app code, where anyone can read it.
+          </span>
         </p>
       </div>
       <div className="connect_api_box">
@@ -92,12 +98,13 @@ export function APIKeys() {
               <button
                 type="button"
                 className="btn_cover"
+                aria-describedby="secret-key-warning"
                 onClick={() => {
                   setRevealSecretKey(true);
                 }}
               >
                 <Icon type="lockSmall" />
-                Click to reveal secret key
+                Reveal secret key
               </button>
             )}
             {!isSecretKeyHidden && revealSecretKey && <span className="value">{project?.secretKey}</span>}
@@ -107,6 +114,11 @@ export function APIKeys() {
           <CopyButton value={project?.secretKey!} timeout={1000}>
             {({ copied, copy }) => (
               <div className="btn_area">
+                {revealSecretKey && (
+                  <Button outline onClick={() => setRevealSecretKey(false)}>
+                    Hide
+                  </Button>
+                )}
                 <Button outline icon={<Icon type="copy" />} onClick={copy}>
                   Copy
                 </Button>
