@@ -189,8 +189,9 @@
     }
 
     &.select {
+      // Centers the 20px checkbox on the key's first 22px line.
       @include mixins-lib.tabletStart() {
-        padding-top: 10px;
+        padding-top: 1px;
       }
     }
   }

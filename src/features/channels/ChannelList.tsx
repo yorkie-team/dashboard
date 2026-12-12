@@ -135,7 +135,7 @@ export function ChannelList() {
 
   return (
     <>
-      <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', marginBottom: '0' }}>
+      <div style={{ display: 'flex', gap: '12px', alignItems: 'center', marginBottom: '0' }}>
         <div style={{ flex: 1 }}>
           <SearchBar
             placeholder={`Search ${query === null ? 'Channels' : channels.length + ' channels'}`}

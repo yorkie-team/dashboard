@@ -16,6 +16,36 @@
     }
   }
 
+  // Document detail: the key and its date fill the first row; "As of" and Refresh sit on a second row
+  // under the key. A fixed second row keeps the header the same shape for short and long keys.
+  .title_box:has(> .btn_refresh_box) {
+    @include mixins-lib.pcStart() {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: start;
+      gap: variables.$spacing_8 variables.$spacing_16;
+
+      .btn_back {
+        // Centers the 24px icon on the key's 28px first line.
+        margin-top: 2px;
+      }
+
+      .title_inner {
+        padding-left: 0;
+      }
+
+      .btn_refresh_box {
+        grid-column: 2;
+        margin-left: 0;
+        padding-left: 0;
+      }
+
+      .btn_more {
+        top: -2px;
+      }
+    }
+  }
+
   .dropdown {
     position: absolute;
     top: 30px;
@@ -30,6 +60,18 @@
 
     @include mixins-lib.tabletStart() {
       padding: variables.$spacing_16 0 0;
+    }
+
+    // A key with a date: the date shares the key's baseline and drops under the key when the row is full.
+    &:has(> .date) {
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 2px variables.$spacing_16;
+      min-width: 0;
+
+      .date {
+        padding: 0;
+      }
     }
   }
 
@@ -69,13 +111,21 @@
   // Refresh sits at the end of the title row, left of the more-actions button.
   .btn_refresh_box {
     display: flex;
+    flex: none;
     align-items: center;
     gap: variables.$spacing_8;
     margin-left: auto;
     padding-left: variables.$spacing_16;
 
     .date {
+      // Room for "As of 10:57:39 PM", so the button stays put as the text changes.
+      min-width: 108px;
       padding: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .btn {
+      flex: none;
     }
 
     // Keep the small button's own icon size over the header's 24px icon buttons.
@@ -129,6 +179,11 @@
 
     &.right_align {
       text-align: right;
+
+      // Stacked under Clients, Size reads from the left like it.
+      @include mixins-lib.tabletStart() {
+        text-align: left;
+      }
     }
   }
 
@@ -141,6 +196,11 @@
     margin-right: 24px;
     @include mixins-lib.rfonts(12, 16, 600);
     color: var(--gray-700);
+
+    // Stacked on smaller screens, the labels share a width so the values line up.
+    @include mixins-lib.tabletStart() {
+      min-width: 48px;
+    }
   }
 
   .info_desc {

@@ -130,6 +130,8 @@ export function Settings() {
   const currentMemberRole = useAppSelector(selectCurrentMemberRole);
   const canEditConfig = currentMemberRole === 'owner' || currentMemberRole === 'admin';
   const isReadOnly = !canEditConfig;
+  // The role is empty until the member list loads; showing the notice meanwhile shifts the form down.
+  const showReadOnlyNotice = isReadOnly && currentMemberRole !== '';
   const [updateFieldInfo, setUpdateFieldInfo] = useState<UpdateFieldInfo>({ target: null, state: null, message: '' });
   const {
     register,
@@ -450,7 +452,7 @@ export function Settings() {
             ))}
           </ul>
         </nav>
-        {isReadOnly && (
+        {showReadOnlyNotice && (
           <div className="setting_readonly_notice" role="note">
             <Icon type="lockSmall" />
             <p>

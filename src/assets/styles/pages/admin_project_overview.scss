@@ -40,6 +40,18 @@
       margin-top: 0;
       margin-left: 135px;
 
+      // The summary counts share the chart grid below: three columns, 64px apart.
+      &:not(.big_type) {
+        @include mixins-lib.pcStart() {
+          flex: 0 0 calc((100% - (variables.$spacing_64 * 2)) / 3);
+          margin-left: variables.$spacing_64;
+        }
+
+        .info_text {
+          margin-left: 0;
+        }
+      }
+
       @include mixins-lib.tabletStart() {
         margin-left: 0;
         flex-basis: 33.333%;
@@ -125,21 +137,19 @@
         margin-right: 0;
       }
 
+      // Charts keep the content edge of the counts and filter above them.
       @include mixins-lib.mobileStart() {
-        padding: variables.$spacing_16;
+        padding: variables.$spacing_16 0;
       }
 
       .usage {
         padding: 0;
+        text-align: left;
 
         &_item {
           @include mixins-lib.tabletStart() {
             flex-basis: auto;
           }
-        }
-
-        @include mixins-lib.tabletStart() {
-          text-align: left;
         }
       }
     }
@@ -197,26 +207,33 @@
   .usage_status {
     margin-top: variables.$spacing_16;
     @include mixins-lib.rfonts(12, 16, 400);
+    // Keep the line while stats load so the charts below do not move when it fills in.
+    min-height: 16px;
     color: var(--gray-700);
-
-    &:empty {
-      display: none;
-    }
   }
 
-  // While stats load, the numbers become skeleton bars instead of a dash.
+  // While stats load, the numbers become skeleton bars instead of a dash. The
+  // transparent borders make the bar as tall as the 28px line of a loaded count.
   .usage_list.is_loading .info_text {
     display: block;
     width: 48px;
     height: 20px;
-    margin-top: 4px;
+    border-block: 4px solid transparent;
     border-radius: 16px;
     background: var(--gray-300);
+    background-clip: padding-box;
     color: transparent;
   }
 
   .chart_desc {
     margin-bottom: variables.$spacing_8;
+
+    // Reserve two lines in the three-column grid so a wrapped description does
+    // not push its count and chart below the neighbouring ones.
+    @include mixins-lib.pcStart() {
+      min-height: 32px;
+    }
+
     @include mixins-lib.rfonts(12, 16, 400);
     color: var(--gray-700);
   }

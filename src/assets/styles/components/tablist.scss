@@ -41,9 +41,17 @@
     }
 
     // Size the list to its tabs so the sticky edge fades span the whole scroll width.
+    // The inline padding lines the first tab's icon up with the page content edge
+    // (tab menus carry 12px of left padding).
     @include mixins-lib.tabletStart() {
       width: max-content;
       min-width: 100%;
+      padding: 0 calc(#{variables.$spacing_32} - 12px);
+      box-sizing: border-box;
+    }
+
+    @include mixins-lib.mobileStart() {
+      padding: 0 calc(#{variables.$spacing_16} - 12px);
     }
   }
 

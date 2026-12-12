@@ -76,9 +76,20 @@
     @include mixins-lib.tabletStart() {
       display: none;
     }
+
+    // Match the project settings side nav.
+    .navigator_item {
+      @include mixins-lib.rfonts(15, 22, 500);
+    }
   }
 
+  // One content column: theme and time boxes share its right edge.
   .box_right {
+    @include mixins-lib.pcStart() {
+      flex: 0 1 560px;
+      min-width: 0;
+    }
+
     @include mixins-lib.tabletStart() {
       width: 100%;
       padding: 0 variables.$spacing_24 0;
@@ -119,16 +130,11 @@
     }
 
     &_theme {
-      max-width: 480px;
       padding: 19px variables.$spacing_16;
       border: 1px solid var(--gray-400);
       box-sizing: border-box;
       border-radius: 8px;
       background-color: var(--gray-100);
-
-      @include mixins-lib.tabletStart() {
-        max-width: none;
-      }
 
       &.is_active {
         background-color: var(--gray-000);
@@ -136,13 +142,9 @@
     }
   }
 
-  .sub_info {
-    padding: 0 variables.$spacing_8;
-  }
-
   .sub_title {
     margin-top: variables.$spacing_48;
-    @include mixins-lib.rfonts(14, 22, 500);
+    @include mixins-lib.rfonts(16, 24, 600);
     color: var(--gray-800);
 
     &:first-of-type {
@@ -156,7 +158,7 @@
 
     .guide {
       padding-top: variables.$spacing_8;
-      @include mixins-lib.rfonts(13, 18, 400);
+      @include mixins-lib.rfonts(14, 22, 400);
       color: var(--gray-700);
 
       .darkmode & {
@@ -203,15 +205,6 @@
 
     &_field_box {
       padding-top: variables.$spacing_16;
-      margin-left: -(variables.$spacing_8);
-
-      @include mixins-lib.mobileStart() {
-        margin-right: -(variables.$spacing_8);
-      }
-    }
-
-    &_guide {
-      padding-left: variables.$spacing_8;
     }
 
     &_inner {
@@ -242,7 +235,6 @@
 
   .time {
     display: block;
-    max-width: 427px;
     margin-top: 21px;
     padding: 14px variables.$spacing_16 variables.$spacing_16 variables.$spacing_16;
     box-sizing: border-box;
@@ -250,10 +242,6 @@
     background-color: var(--gray-100);
     @include mixins-lib.rfonts(12, 16, 500);
     color: var(--gray-900);
-
-    @include mixins-lib.tabletStart() {
-      max-width: none;
-    }
   }
 
   .setting_account_close {

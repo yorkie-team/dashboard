@@ -114,6 +114,9 @@
       @include mixins-lib.ellipsis-multiline(2);
       @include mixins-lib.rfonts(20, 28, 600);
       color: var(--gray-800);
+      // Wrap long names at their hyphens instead of between arbitrary letters.
+      word-break: normal;
+      overflow-wrap: anywhere;
 
       @include mixins-lib.tabletStart() {
         height: 48px;

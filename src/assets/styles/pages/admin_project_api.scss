@@ -66,11 +66,13 @@
     @include mixins-lib.rfonts(14, 20, 500);
     color: var(--gray-900);
 
+    // The flex gap spaces the icon from the message, so drop the shared icon margin.
     .icon {
       flex-shrink: 0;
       width: 16px;
       height: 16px;
       margin-top: 2px;
+      margin-right: 0;
       color: var(--orange-0);
     }
   }
