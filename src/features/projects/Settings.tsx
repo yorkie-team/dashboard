@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useForm, useController } from 'react-hook-form';
+import { useForm, useController, useWatch } from 'react-hook-form';
 import classNames from 'classnames';
 import { useAppDispatch, useAppSelector } from 'app/hooks';
 import {
@@ -34,6 +34,7 @@ import {
   AuthWebhookMethod,
   EventWebhookEvent,
   toggleAuthWebhookMethod,
+  Project,
 } from 'api/types';
 import { Icon, InputToggle, InputHelperText, InputTextField, Navigator } from 'components';
 import { MembersList } from 'features/members';
@@ -68,6 +69,55 @@ const INT64_MAX = BigInt('9223372036854775807');
 // The server bounds the channel batch window to [0s, 1s].
 const MAX_CHANNEL_BATCH_WINDOW_NANOS = 1e9;
 
+// toFormValues maps a project to the values its settings form shows.
+const toFormValues = (project: Project | null): ProjectUpdateFields => ({
+  name: project?.name || '',
+  authWebhookURL: project?.authWebhookURL || '',
+  authWebhookMethods: project?.authWebhookMethods || [],
+  eventWebhookURL: project?.eventWebhookURL || '',
+  eventWebhookEvents: project?.eventWebhookEvents || [],
+  clientDeactivateThreshold: project?.clientDeactivateThreshold || '',
+  channelSessionTtl: project?.channelSessionTtl || '',
+  channelBatchWindow: project?.channelBatchWindow || '',
+  maxSubscribersPerDocument: project?.maxSubscribersPerDocument || 0,
+  maxAttachmentsPerDocument: project?.maxAttachmentsPerDocument || 0,
+  snapshotInterval: project?.snapshotInterval || 0,
+  snapshotThreshold: project?.snapshotThreshold || 0,
+  maxSizePerDocument: project?.maxSizePerDocument || 0,
+  removeOnDetach: project?.removeOnDetach || false,
+  autoRevisionEnabled: project?.autoRevisionEnabled || false,
+  allowedOrigins: Array.isArray(project?.allowedOrigins) ? project?.allowedOrigins.join(',') : '',
+});
+
+// formatBytes renders a byte count with a binary unit, e.g. 10485760 -> "10 MiB" and
+// 2147483647 -> "≈ 2 GiB".
+const formatBytes = (bytes: number): string => {
+  const units = ['bytes', 'KiB', 'MiB', 'GiB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return Number.isInteger(value) ? `${value} ${units[unit]}` : `≈ ${Number(value.toFixed(1))} ${units[unit]}`;
+};
+
+const SETTING_SECTIONS = [
+  { name: 'General', id: 'general' },
+  { name: 'Members', id: 'members' },
+  { name: 'Webhooks', id: 'webhooks' },
+  { name: 'Security', id: 'security' },
+  { name: 'Resources', id: 'resources' },
+];
+
+// describeBytes explains a byte-count input, e.g. "10,485,760 bytes (10 MiB)".
+const describeBytes = (input: string): string => {
+  if (!/^[0-9]+$/.test(input)) return 'Value in bytes';
+  const bytes = Number(input);
+  const exact = `${bytes.toLocaleString('en-US')} bytes`;
+  return bytes < 1024 ? exact : `${exact} (${formatBytes(bytes)})`;
+};
+
 const isTextInputField = (target: UpdateFieldInfo['target']): target is keyof UpdatableProjectFields =>
   TEXT_INPUT_FIELDS.includes(target as keyof UpdatableProjectFields);
 
@@ -86,6 +136,7 @@ export function Settings() {
     formState: { errors: formErrors },
     setError,
     reset,
+    resetField,
     trigger,
     getValues,
     control,
@@ -187,26 +238,23 @@ export function Settings() {
     setUpdateFieldInfo({ target: null, state: null, message: '' });
   }, []);
 
-  const resetForm = useCallback(() => {
-    reset({
-      name: project?.name || '',
-      authWebhookURL: project?.authWebhookURL || '',
-      authWebhookMethods: project?.authWebhookMethods || [],
-      eventWebhookURL: project?.eventWebhookURL || '',
-      eventWebhookEvents: project?.eventWebhookEvents || [],
-      clientDeactivateThreshold: project?.clientDeactivateThreshold || '',
-      channelSessionTtl: project?.channelSessionTtl || '',
-      channelBatchWindow: project?.channelBatchWindow || '',
-      maxSubscribersPerDocument: project?.maxSubscribersPerDocument || 0,
-      maxAttachmentsPerDocument: project?.maxAttachmentsPerDocument || 0,
-      snapshotInterval: project?.snapshotInterval || 0,
-      snapshotThreshold: project?.snapshotThreshold || 0,
-      maxSizePerDocument: project?.maxSizePerDocument || 0,
-      removeOnDetach: project?.removeOnDetach || false,
-      autoRevisionEnabled: project?.autoRevisionEnabled || false,
-      allowedOrigins: Array.isArray(project?.allowedOrigins) ? project?.allowedOrigins.join(',') : '',
-    });
-  }, [reset, project]);
+  const savedValues = useMemo(() => toFormValues(project), [project]);
+  const formValues = useWatch({ control });
+  const isUnsaved = useCallback(
+    (fieldName: keyof UpdatableProjectFields): boolean =>
+      String(formValues[fieldName] ?? '') !== String(savedValues[fieldName] ?? ''),
+    [formValues, savedValues],
+  );
+  const hasUnsavedChanges = !isReadOnly && TEXT_INPUT_FIELDS.some(isUnsaved);
+
+  // Cancel restores only its own field; edits in other fields stay as they are.
+  const cancelField = useCallback(
+    (fieldName: keyof UpdatableProjectFields) => {
+      resetField(fieldName, { defaultValue: savedValues[fieldName] });
+      resetUpdateFieldInfo();
+    },
+    [resetField, savedValues, resetUpdateFieldInfo],
+  );
 
   const onSubmit = useCallback(
     (fields: Partial<ProjectUpdateFields>) => {
@@ -346,21 +394,59 @@ export function Settings() {
     }
   }, [dispatch, navigate, project, isSuccess, error, setError]);
 
+  // Load the project into the form. When the same project is updated (e.g. after saving one
+  // field), keep unsaved edits in the other text inputs instead of overwriting them.
+  const syncedProjectRef = useRef<Project | null>(null);
   useEffect(() => {
-    resetForm();
-  }, [resetForm]);
+    const prev = syncedProjectRef.current;
+    syncedProjectRef.current = project;
+    const next = toFormValues(project);
+    if (!prev || !project || prev.id !== project.id) {
+      reset(next);
+      return;
+    }
+    const prevValues = toFormValues(prev);
+    const current = getValues();
+    const kept = TEXT_INPUT_FIELDS.filter(
+      (fieldName) =>
+        String(current[fieldName]) !== String(prevValues[fieldName]) &&
+        String(prevValues[fieldName]) === String(next[fieldName]),
+    );
+    kept.forEach((fieldName) => {
+      (next as any)[fieldName] = current[fieldName];
+    });
+    reset(next);
+    if (kept.length) trigger(kept);
+  }, [project, reset, getValues, trigger]);
+
+  // Warn before the tab closes or reloads with unsaved edits. The app uses <BrowserRouter>,
+  // not a data router, so in-app navigation cannot be blocked with useBlocker.
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [hasUnsavedChanges]);
 
   return (
     <div className="setting_group">
-      <Navigator
-        navList={[
-          { name: 'General', id: 'general' },
-          { name: 'Webhooks', id: 'webhooks' },
-          { name: 'Security', id: 'security' },
-          { name: 'Resources', id: 'resources' },
-        ]}
-      />
+      <Navigator navList={SETTING_SECTIONS} />
       <div className="box_right">
+        {/* The side navigator is hidden below desktop width; this compact menu replaces it. */}
+        <nav className="setting_jump_menu" aria-label="Settings sections">
+          <ul className="setting_jump_list">
+            {SETTING_SECTIONS.map(({ name, id }) => (
+              <li key={id}>
+                <a href={`#${id}`} className="setting_jump_item">
+                  {name}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
         {isReadOnly && (
           <div className="setting_readonly_notice" role="note">
             <Icon type="lockSmall" />
@@ -379,6 +465,9 @@ export function Settings() {
               <dl className="sub_info">
                 <dt className="sub_title">Project name</dt>
                 <dd className="sub_desc">
+                  <p className="guide">
+                    The project name is part of the dashboard URL, so renaming the project changes its URL.
+                  </p>
                   <div
                     className={classNames('input_field_box', {
                       is_error: checkFieldState('name', 'error'),
@@ -386,10 +475,8 @@ export function Settings() {
                     })}
                   >
                     <InputTextField
-                      reset={() => {
-                        resetForm();
-                        resetUpdateFieldInfo();
-                      }}
+                      reset={() => cancelField('name')}
+                      unsaved={isUnsaved('name')}
                       {...register('name', {
                         required: 'The project name is required',
                         pattern: {
@@ -425,7 +512,14 @@ export function Settings() {
                     />
                   </div>
                 </dd>
-                <dt className="sub_title">Members</dt>
+              </dl>
+            </div>
+            <div className="section setting_box" id="members">
+              <div className="setting_title">
+                <strong className="text">Members</strong>
+              </div>
+              <dl className="sub_info">
+                <dt className="sub_title">Project members</dt>
                 <dd className="sub_desc">
                   <p className="guide">
                     Manage project members and their roles. Members can collaborate on documents and access project
@@ -463,10 +557,8 @@ export function Settings() {
                     })}
                   >
                     <InputTextField
-                      reset={() => {
-                        resetForm();
-                        resetUpdateFieldInfo();
-                      }}
+                      reset={() => cancelField('eventWebhookURL')}
+                      unsaved={isUnsaved('eventWebhookURL')}
                       {...register('eventWebhookURL')}
                       onChange={(e) => {
                         setUpdateFieldInfo((info) => ({ ...info, target: 'eventWebhookURL' }));
@@ -475,7 +567,7 @@ export function Settings() {
                       id="eventWebhookURL"
                       label="eventWebhookURL"
                       blindLabel={true}
-                      placeholder="http://localhost:8080/event"
+                      placeholder="e.g. http://localhost:8080/event"
                       fieldUtil={true}
                       state={
                         checkFieldState('eventWebhookURL', 'success')
@@ -495,9 +587,13 @@ export function Settings() {
                 </dd>
                 <dt className="sub_title">Webhook Events</dt>
                 <dd className="sub_desc">
-                  <p className="guide">
-                    Select which events require webhook event. Only the selected events will be checked for event.
-                  </p>
+                  <p className="guide">Send a webhook when these events occur.</p>
+                  {!project?.eventWebhookURL && webhookEventField.value.length > 0 && (
+                    <p className="setting_inline_warning" role="status">
+                      <Icon type="alert" />
+                      No webhook URL is set, so these events are not sent. Add a Webhook URL above.
+                    </p>
+                  )}
                   <div className="webhook_events">
                     {EVENT_WEBHOOK_EVENTS.map((event) => {
                       return (
@@ -562,10 +658,8 @@ export function Settings() {
                   </p>
                   <div className="input_field_box">
                     <InputTextField
-                      reset={() => {
-                        resetForm();
-                        resetUpdateFieldInfo();
-                      }}
+                      reset={() => cancelField('allowedOrigins')}
+                      unsaved={isUnsaved('allowedOrigins')}
                       {...register('allowedOrigins', {
                         validate: (value: string) => {
                           if (!value) return true;
@@ -595,7 +689,7 @@ export function Settings() {
                       label="allowedOrigins"
                       blindLabel={true}
                       fieldUtil={true}
-                      placeholder="*, http://localhost:3000"
+                      placeholder="e.g. *, http://localhost:3000"
                       state={
                         checkFieldState('allowedOrigins', 'success')
                           ? 'success'
@@ -635,10 +729,8 @@ export function Settings() {
                     })}
                   >
                     <InputTextField
-                      reset={() => {
-                        resetForm();
-                        resetUpdateFieldInfo();
-                      }}
+                      reset={() => cancelField('authWebhookURL')}
+                      unsaved={isUnsaved('authWebhookURL')}
                       {...register('authWebhookURL')}
                       onChange={(e) => {
                         setUpdateFieldInfo((info) => ({ ...info, target: 'authWebhookURL' }));
@@ -647,7 +739,7 @@ export function Settings() {
                       id="authWebhookURL"
                       label="authWebhookURL"
                       blindLabel={true}
-                      placeholder="http://localhost:8080/auth"
+                      placeholder="e.g. http://localhost:8080/auth"
                       fieldUtil={true}
                       state={
                         checkFieldState('authWebhookURL', 'success')
@@ -746,10 +838,8 @@ export function Settings() {
                     })}
                   >
                     <InputTextField
-                      reset={() => {
-                        resetForm();
-                        resetUpdateFieldInfo();
-                      }}
+                      reset={() => cancelField('clientDeactivateThreshold')}
+                      unsaved={isUnsaved('clientDeactivateThreshold')}
                       {...register('clientDeactivateThreshold', {
                         required: 'Client Deactivate Threshold is required',
                         pattern: {
@@ -769,7 +859,7 @@ export function Settings() {
                       label="clientDeactivateThreshold"
                       blindLabel={true}
                       fieldUtil={true}
-                      placeholder={'24h00m00s'}
+                      placeholder="e.g. 24h00m00s"
                       state={
                         checkFieldState('clientDeactivateThreshold', 'success')
                           ? 'success'
@@ -800,10 +890,8 @@ export function Settings() {
                     })}
                   >
                     <InputTextField
-                      reset={() => {
-                        resetForm();
-                        resetUpdateFieldInfo();
-                      }}
+                      reset={() => cancelField('channelSessionTtl')}
+                      unsaved={isUnsaved('channelSessionTtl')}
                       {...register('channelSessionTtl', {
                         required: 'Channel Session TTL is required',
                         pattern: {
@@ -822,7 +910,7 @@ export function Settings() {
                       label="channelSessionTtl"
                       blindLabel={true}
                       fieldUtil={true}
-                      placeholder={'15s'}
+                      placeholder="e.g. 15s"
                       state={
                         checkFieldState('channelSessionTtl', 'success')
                           ? 'success'
@@ -854,10 +942,8 @@ export function Settings() {
                     })}
                   >
                     <InputTextField
-                      reset={() => {
-                        resetForm();
-                        resetUpdateFieldInfo();
-                      }}
+                      reset={() => cancelField('channelBatchWindow')}
+                      unsaved={isUnsaved('channelBatchWindow')}
                       {...register('channelBatchWindow', {
                         // Not required: saving it empty clears the project value back to the server default.
                         validate: (value) => {
@@ -919,10 +1005,8 @@ export function Settings() {
                     })}
                   >
                     <InputTextField
-                      reset={() => {
-                        resetForm();
-                        resetUpdateFieldInfo();
-                      }}
+                      reset={() => cancelField('snapshotThreshold')}
+                      unsaved={isUnsaved('snapshotThreshold')}
                       {...register('snapshotThreshold', {
                         required: 'Snapshot Threshold is required',
                         pattern: {
@@ -981,10 +1065,8 @@ export function Settings() {
                     })}
                   >
                     <InputTextField
-                      reset={() => {
-                        resetForm();
-                        resetUpdateFieldInfo();
-                      }}
+                      reset={() => cancelField('snapshotInterval')}
+                      unsaved={isUnsaved('snapshotInterval')}
                       {...register('snapshotInterval', {
                         required: 'Snapshot Interval is required',
                         pattern: {
@@ -1044,10 +1126,8 @@ export function Settings() {
                     })}
                   >
                     <InputTextField
-                      reset={() => {
-                        resetForm();
-                        resetUpdateFieldInfo();
-                      }}
+                      reset={() => cancelField('maxAttachmentsPerDocument')}
+                      unsaved={isUnsaved('maxAttachmentsPerDocument')}
                       {...register('maxAttachmentsPerDocument', {
                         required: 'Max Attachments Per Document is required',
                         pattern: {
@@ -1110,10 +1190,8 @@ export function Settings() {
                     })}
                   >
                     <InputTextField
-                      reset={() => {
-                        resetForm();
-                        resetUpdateFieldInfo();
-                      }}
+                      reset={() => cancelField('maxSubscribersPerDocument')}
+                      unsaved={isUnsaved('maxSubscribersPerDocument')}
                       {...register('maxSubscribersPerDocument', {
                         required: 'Max Subscribers Per Document is required',
                         pattern: {
@@ -1175,19 +1253,17 @@ export function Settings() {
                     })}
                   >
                     <InputTextField
-                      reset={() => {
-                        resetForm();
-                        resetUpdateFieldInfo();
-                      }}
+                      reset={() => cancelField('maxSizePerDocument')}
+                      unsaved={isUnsaved('maxSizePerDocument')}
                       {...register('maxSizePerDocument', {
                         required: 'Max Size Per Document is required',
                         pattern: {
                           value: /^[0-9]+$/,
-                          message: 'Max Size Per Document must be a positive integer',
+                          message: 'Max Size Per Document must be a whole number of bytes, e.g. 10485760 for 10 MiB',
                         },
                         max: {
                           value: INT32_MAX,
-                          message: `Max Size Per Document must be at most ${INT32_MAX.toLocaleString('en-US')}`,
+                          message: `Max Size Per Document must be at most ${INT32_MAX.toLocaleString('en-US')} bytes (${formatBytes(INT32_MAX)})`,
                         },
                         onChange: async () => {
                           await trigger('maxSizePerDocument');
@@ -1198,6 +1274,7 @@ export function Settings() {
                         maxSizePerDocument.onChange(e.target.value);
                       }}
                       id="maxSizePerDocument"
+                      aria-describedby="maxSizePerDocumentUnit"
                       label="Max Size Per Document"
                       blindLabel={true}
                       fieldUtil={true}
@@ -1217,6 +1294,9 @@ export function Settings() {
                       onSuccessEnd={resetUpdateFieldInfo}
                     />
                   </div>
+                  <p className="setting_input_unit" id="maxSizePerDocumentUnit">
+                    {describeBytes(String(maxSizePerDocument.value))}
+                  </p>
                 </dd>
                 <dt className="sub_title">Auto Revision Enabled</dt>
                 <dd className="sub_desc">

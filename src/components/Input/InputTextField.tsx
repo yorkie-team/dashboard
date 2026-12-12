@@ -32,6 +32,9 @@ type InputTextFieldProps = {
   placeholder?: string;
   large?: boolean;
   fieldUtil?: boolean;
+  // Marks a field whose value differs from the saved one. Its Cancel and Save stay
+  // visible after focus leaves, so the edit is neither lost nor forgotten.
+  unsaved?: boolean;
   onSuccessEnd?: () => void;
 } & React.InputHTMLAttributes<HTMLInputElement>;
 
@@ -49,6 +52,7 @@ export const InputTextField = forwardRef<HTMLInputElement, InputTextFieldProps>(
       placeholder,
       large,
       fieldUtil,
+      unsaved,
       onSuccessEnd,
       ...restProps
     },
@@ -66,9 +70,14 @@ export const InputTextField = forwardRef<HTMLInputElement, InputTextFieldProps>(
       setIsFieldControlButtonsOpen(false);
     }, [reset]);
 
+    // Moving focus out of the field keeps the edit; only Cancel discards it.
+    const closeFieldControl = useCallback(() => {
+      setIsFieldControlButtonsOpen(false);
+    }, []);
+
     const fieldControlRef = useRef<HTMLDivElement | null>(null);
     const [isFieldControlButtonsOpen, setIsFieldControlButtonsOpen] = useState(false);
-    const [firstRef, lastRef, onKeyDown] = useAreaBlur(cancelInput);
+    const [firstRef, lastRef, onKeyDown] = useAreaBlur(closeFieldControl);
 
     useOutsideClick(
       firstRef,
@@ -96,8 +105,9 @@ export const InputTextField = forwardRef<HTMLInputElement, InputTextFieldProps>(
             onChange={onChange}
             {...restProps}
           />
-          {fieldUtil && isFieldControlButtonsOpen && (
+          {fieldUtil && (isFieldControlButtonsOpen || unsaved) && (
             <Button.Box ref={fieldControlRef}>
+              {unsaved && <span className="input_unsaved">Unsaved</span>}
               <Button onClick={cancelInput} size="sm" outline={true} icon={<Icon type="closeSmall" />}>
                 Cancel
               </Button>
