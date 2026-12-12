@@ -663,3 +663,38 @@
     }
   }
 }
+
+// The page that accepts an invite: the outcome is the title, the details
+// below it are smaller.
+.invite_accept_page {
+  .placeholder_box {
+    .title {
+      @include mixins-lib.rfonts(20, 28, 600);
+      text-align: center;
+      word-break: break-word;
+      color: var(--gray-900);
+    }
+
+    .project_name {
+      word-break: break-all;
+    }
+
+    .desc {
+      margin-top: variables.$spacing_8;
+      @include mixins-lib.rfonts(14, 22, 400);
+      color: var(--gray-700);
+    }
+
+    .btn_box {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: variables.$spacing_8;
+      margin-top: variables.$spacing_24;
+
+      .btn {
+        margin: 0;
+      }
+    }
+  }
+}
