@@ -72,8 +72,14 @@ export interface UsersState {
 }
 
 function isDarkMode(): boolean {
-  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  return (
+    typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+  );
 }
+
+// A first visit, with no theme saved, follows the theme of the system.
+const savedTheme = localStorage.getItem('theme');
+const useSystemTheme = savedTheme === null || savedTheme === 'system';
 
 type ErrorDetails = {
   target: keyof SignupFields;
@@ -136,9 +142,8 @@ const initialState: UsersState = {
   },
   preferences: {
     theme: {
-      useSystem: localStorage.getItem('theme') === 'system',
-      darkMode:
-        (localStorage.getItem('theme') === 'system' && isDarkMode()) || localStorage.getItem('theme') === 'dark',
+      useSystem: useSystemTheme,
+      darkMode: (useSystemTheme && isDarkMode()) || savedTheme === 'dark',
     },
     use24HourClock: localStorage.getItem('clock') === '24',
   },
