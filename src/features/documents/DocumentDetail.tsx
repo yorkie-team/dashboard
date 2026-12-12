@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fromUnixTime, format } from 'date-fns';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from 'app/hooks';
@@ -67,9 +67,14 @@ export function DocumentDetail() {
     }
   }, [compactSuccess]);
 
+  // latestRequestId keeps a slow answer for the previous document off this one.
+  const latestRequestId = useRef<string | null>(null);
   const fetchDocument = useCallback(async () => {
     setLoadError(null);
-    const result = await dispatch(getDocumentAsync({ documentKey }));
+    const request = dispatch(getDocumentAsync({ documentKey }));
+    latestRequestId.current = request.requestId;
+    const result = await request;
+    if (latestRequestId.current !== request.requestId) return;
     if (getDocumentAsync.rejected.match(result)) {
       setLoadError({ code: getErrorCode(result.payload), message: getErrorMessage(result.payload) });
       return;

@@ -39,10 +39,14 @@ export interface DocumentsState {
     hasPrevious: boolean;
     hasNext: boolean;
     status: 'idle' | 'loading' | 'failed';
+    // requestId is the latest list or search request. Results of older ones are dropped.
+    requestId: string | null;
   };
   detail: {
     document: DocumentSummary | null;
     status: 'idle' | 'loading' | 'failed';
+    // requestId is the latest document request. Results of older ones are dropped.
+    requestId: string | null;
   };
   revisions: {
     list: Array<RevisionSummary>;
@@ -63,10 +67,12 @@ const initialState: DocumentsState = {
     hasPrevious: false,
     hasNext: false,
     status: 'idle',
+    requestId: null,
   },
   detail: {
     document: null,
     status: 'idle',
+    requestId: null,
   },
   revisions: {
     list: [],
@@ -214,11 +220,13 @@ export const documentSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
-    builder.addCase(listDocumentsAsync.pending, (state) => {
+    builder.addCase(listDocumentsAsync.pending, (state, action) => {
       state.list.type = 'all';
       state.list.status = 'loading';
+      state.list.requestId = action.meta.requestId;
     });
     builder.addCase(listDocumentsAsync.fulfilled, (state, action) => {
+      if (action.meta.requestId !== state.list.requestId) return;
       const { data, hasPrevious, hasNext } = action.payload;
       state.list.status = 'idle';
       state.list.totalCount = null;
@@ -226,30 +234,37 @@ export const documentSlice = createSlice({
       state.list.hasNext = hasNext;
       state.list.hasPrevious = hasPrevious;
     });
-    builder.addCase(listDocumentsAsync.rejected, (state) => {
+    builder.addCase(listDocumentsAsync.rejected, (state, action) => {
+      if (action.meta.requestId !== state.list.requestId) return;
       state.list.status = 'failed';
     });
-    builder.addCase(searchDocumentsAsync.pending, (state) => {
+    builder.addCase(searchDocumentsAsync.pending, (state, action) => {
       state.list.type = 'search';
       state.list.status = 'loading';
+      state.list.requestId = action.meta.requestId;
     });
     builder.addCase(searchDocumentsAsync.fulfilled, (state, action) => {
+      if (action.meta.requestId !== state.list.requestId) return;
       const { totalCount, documents } = action.payload;
       state.list.status = 'idle';
       state.list.totalCount = totalCount;
       state.list.documents = documents;
     });
-    builder.addCase(searchDocumentsAsync.rejected, (state) => {
+    builder.addCase(searchDocumentsAsync.rejected, (state, action) => {
+      if (action.meta.requestId !== state.list.requestId) return;
       state.list.status = 'failed';
     });
-    builder.addCase(getDocumentAsync.pending, (state) => {
+    builder.addCase(getDocumentAsync.pending, (state, action) => {
       state.detail.status = 'loading';
+      state.detail.requestId = action.meta.requestId;
     });
     builder.addCase(getDocumentAsync.fulfilled, (state, action) => {
+      if (action.meta.requestId !== state.detail.requestId) return;
       state.detail.status = 'idle';
       state.detail.document = action.payload;
     });
-    builder.addCase(getDocumentAsync.rejected, (state) => {
+    builder.addCase(getDocumentAsync.rejected, (state, action) => {
+      if (action.meta.requestId !== state.detail.requestId) return;
       state.detail.status = 'failed';
     });
     builder.addCase(listRevisionsAsync.pending, (state, action) => {
