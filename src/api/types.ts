@@ -138,13 +138,16 @@ export interface ProjectStats {
     timestamp: number;
     value: number;
   }>;
+  // statsUpdatedAt is when the cached counts (documents, clients) were last
+  // refreshed, in seconds like other timestamps. 0 means the server has not computed them yet.
+  statsUpdatedAt: number;
 }
 
 export const DATE_RANGE_OPTIONS = {
   oneweek: 'Last 7 days',
-  fourweeks: 'Last 4 Weeks',
-  threemonths: 'Last 3 Months',
-  twelvemonths: 'Last 12 Months',
+  fourweeks: 'Last 4 weeks',
+  threemonths: 'Last 3 months',
+  twelvemonths: 'Last 12 months',
 };
 
 export type UpdatableProjectFields = {

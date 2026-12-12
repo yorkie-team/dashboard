@@ -59,6 +59,15 @@ export function fromTimestamp(pbTimestamp: PbTimestamp): number {
   return pbTimestamp.toDate().getTime() / 1000;
 }
 
+// fromStatsUpdatedAt converts the stats refresh time. The server sends the
+// zero time (year 1) or nothing when it has not computed the counts yet, so
+// both become 0.
+export function fromStatsUpdatedAt(pbTimestamp: PbTimestamp | undefined): number {
+  if (!pbTimestamp) return 0;
+  const seconds = fromTimestamp(pbTimestamp);
+  return seconds > 0 ? seconds : 0;
+}
+
 export function fromUser(pbUser: PbUser): User {
   return {
     id: pbUser.id,
