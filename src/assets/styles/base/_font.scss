@@ -26,6 +26,8 @@ $pretendard: (
   @font-face {
     font-family: 'Pretendard';
     font-weight: $weight;
+    // Show the fallback face at once instead of invisible text while the file loads.
+    font-display: swap;
     src: url('/assets/fonts/Pretendard-#{$name}.woff') format('woff');
   }
 }
@@ -33,6 +35,7 @@ $pretendard: (
 @font-face {
   font-family: 'RobotoMono';
   font-weight: 400;
+  font-display: swap;
   src: url('/assets/fonts/RobotoMono-Regular.woff') format('woff');
 }
 

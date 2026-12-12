@@ -7,6 +7,11 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="apple-touch-icon" href="/favicon-512x512.png" />
     <link rel="manifest" href="/manifest.json" />
+    <!-- Fetch the weights every page uses with the HTML, not after the CSS, so text does not reflow when they swap in. -->
+    <link rel="preload" href="/assets/fonts/Pretendard-Light.woff" as="font" type="font/woff" crossorigin />
+    <link rel="preload" href="/assets/fonts/Pretendard-Regular.woff" as="font" type="font/woff" crossorigin />
+    <link rel="preload" href="/assets/fonts/Pretendard-Medium.woff" as="font" type="font/woff" crossorigin />
+    <link rel="preload" href="/assets/fonts/Pretendard-SemiBold.woff" as="font" type="font/woff" crossorigin />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
     <title>Dashboard · Yorkie</title>
