@@ -1,0 +1,201 @@
+/*
+ * Copyright 2026 The Yorkie Authors. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// revision_timeline
+@use '../base/mixins-lib';
+@use '../base/variables';
+
+// Step buttons are 32px wide with an 8px gap, and the strip keeps 4px of
+// padding so focus rings are not clipped by its overflow.
+$step-offset: 44px;
+$block-min: 8px;
+$block-gap: 4px;
+
+.revision_timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+
+  &_ends {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: variables.$spacing_16;
+    padding: 0 $step-offset;
+    @include mixins-lib.rfonts(12, 18);
+    color: var(--gray-700);
+  }
+
+  &_end {
+    display: flex;
+    align-items: center;
+    gap: variables.$spacing_8;
+    min-width: 0;
+
+    &.is_latest {
+      margin-left: auto;
+      text-align: right;
+    }
+  }
+
+  &_end_text {
+    @include mixins-lib.ellipsis;
+  }
+
+  &_load {
+    flex-shrink: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    @include mixins-lib.rfonts(12, 18, 500);
+    color: var(--gray-900);
+    text-decoration: underline;
+    cursor: pointer;
+
+    &:disabled {
+      color: var(--gray-700);
+      text-decoration: none;
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--gray-900);
+      outline-offset: 2px;
+      border-radius: 2px;
+    }
+  }
+
+  &_row {
+    display: flex;
+    align-items: center;
+    gap: variables.$spacing_8;
+    min-width: 0;
+  }
+
+  &_scroll {
+    flex: 1;
+    min-width: 0;
+    padding: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  &_blocks {
+    display: flex;
+    gap: $block-gap;
+    width: max-content;
+    min-width: 100%;
+    box-sizing: border-box;
+
+    // One revision has no history to lay out: a single block at the latest end.
+    &.is_single {
+      justify-content: flex-end;
+
+      .revision_timeline_block {
+        flex: 0 0 40px;
+      }
+    }
+  }
+
+  &_block {
+    flex: 1 1 0;
+    min-width: $block-min;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 3px;
+    box-sizing: border-box;
+    background-color: var(--gray-300);
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--gray-400);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--gray-900);
+      outline-offset: 2px;
+    }
+
+    &.is_in_range {
+      background-color: var(--orange-alpha-light);
+    }
+
+    &.is_compared {
+      background-color: var(--orange-alpha-light);
+      box-shadow: inset 0 0 0 2px var(--orange-0);
+    }
+
+    &.is_selected {
+      background-color: var(--orange-0);
+
+      &:hover {
+        background-color: var(--orange-dark);
+      }
+    }
+
+    &.is_pending {
+      border: 2px dashed var(--gray-900);
+    }
+  }
+
+  &_hint {
+    margin: 4px 0 0;
+    padding: 0 $step-offset;
+    @include mixins-lib.rfonts(13, 20);
+    color: var(--gray-700);
+  }
+
+  // Rendered in a portal on document.body with position: fixed, so it is
+  // outside .revision_timeline in the DOM. The look follows tooltip.scss.
+  &_tooltip {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: variables.$z_modal + 10;
+    visibility: hidden;
+    max-width: 280px;
+    padding: variables.$spacing_8 12px;
+    box-sizing: border-box;
+    border: 1px solid var(--gray-900);
+    border-radius: 8px;
+    background-color: var(--gray-000);
+    box-shadow: variables.$shadow_s;
+    pointer-events: none;
+
+    &_title {
+      margin: 0;
+      @include mixins-lib.rfonts(13, 20, 600);
+      color: var(--gray-900);
+      overflow-wrap: anywhere;
+    }
+
+    &_date {
+      margin: 0;
+      @include mixins-lib.rfonts(12, 18);
+      color: var(--gray-700);
+    }
+
+    &_desc {
+      margin: 4px 0 0;
+      @include mixins-lib.rfonts(12, 18);
+      color: var(--gray-800);
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+  }
+}

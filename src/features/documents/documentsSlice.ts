@@ -245,6 +245,16 @@ export const getRevisionAsync = createAppThunk(
   },
 );
 
+// getBaseRevisionAsync fetches the revision a comparison starts from. It keeps
+// no state: the History view caches the result, and a failure shows inline.
+export const getBaseRevisionAsync = createAppThunk(
+  'documents/getBaseRevision',
+  handledError(async (params: { projectName: string; documentKey: string; revisionId: string }) => {
+    const { projectName, documentKey, revisionId } = params;
+    return getRevision(projectName, documentKey, revisionId);
+  }),
+);
+
 export const restoreRevisionAsync = createAppThunk(
   'documents/restoreRevision',
   handledError(async (params: { projectName: string; documentKey: string; revisionId: string }): Promise<void> => {

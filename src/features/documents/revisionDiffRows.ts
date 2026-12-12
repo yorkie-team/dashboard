@@ -1,0 +1,142 @@
+/*
+ * Copyright 2026 The Yorkie Authors. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// Pure helpers for RevisionDiffView: folding, labels and summary text.
+
+import { DiffHunk, DiffLine, DiffLineKind, RevisionDiff, SideBySideRow } from './revisionDiff';
+
+// Unchanged lines kept around each hunk.
+export const FOLD_CONTEXT = 3;
+// A fold that hides a single line saves nothing, so fold only from two.
+export const MIN_FOLDED_LINES = 2;
+
+export type ChangeKind = Exclude<DiffLineKind, 'same'>;
+
+export const KIND_GLYPH: Record<ChangeKind, string> = { removed: '−', changed: '~', added: '+' };
+export const KIND_NAME: Record<ChangeKind, string> = { removed: 'Removed', changed: 'Changed', added: 'Added' };
+
+// A run of rows to render, or a run of unchanged rows collapsed behind a button.
+// start and end index the rows: start inclusive, end exclusive.
+export type DiffSegment = { type: 'rows' | 'fold'; start: number; end: number };
+
+// foldUnchanged keeps `context` unchanged rows on each side of a changed row
+// and collapses longer unchanged runs. `changed[i]` tells whether row i differs.
+export function foldUnchanged(
+  changed: Array<boolean>,
+  context = FOLD_CONTEXT,
+  minFolded = MIN_FOLDED_LINES,
+): Array<DiffSegment> {
+  const segments: Array<DiffSegment> = [];
+  const push = (type: DiffSegment['type'], start: number, end: number) => {
+    if (start >= end) return;
+    const last = segments[segments.length - 1];
+    if (last && last.type === type && last.end === start) {
+      last.end = end;
+      return;
+    }
+    segments.push({ type, start, end });
+  };
+
+  let i = 0;
+  while (i < changed.length) {
+    if (changed[i]) {
+      push('rows', i, i + 1);
+      i++;
+      continue;
+    }
+    let end = i;
+    while (end < changed.length && !changed[end]) end++;
+    const keepHead = i === 0 ? 0 : context;
+    const keepTail = end === changed.length ? 0 : context;
+    const hidden = end - i - keepHead - keepTail;
+    if (hidden >= minFolded) {
+      push('rows', i, i + keepHead);
+      push('fold', i + keepHead, end - keepTail);
+      push('rows', end - keepTail, end);
+    } else {
+      push('rows', i, end);
+    }
+    i = end;
+  }
+  return segments;
+}
+
+export function isSideBySideRowChanged(row: SideBySideRow): boolean {
+  return row.left?.kind !== 'same' || row.right?.kind !== 'same';
+}
+
+// hunkStartRows maps the first side-by-side row of each hunk to the hunk index.
+export function hunkStartRows(rows: Array<SideBySideRow>, hunks: Array<DiffHunk>): Map<number, number> {
+  const starts = new Map<number, number>();
+  hunks.forEach((hunk, hunkIndex) => {
+    const rowIndex = rows.findIndex((row) => row.lineIndex >= hunk.start && row.lineIndex < hunk.end);
+    if (rowIndex >= 0 && !starts.has(rowIndex)) starts.set(rowIndex, hunkIndex);
+  });
+  return starts;
+}
+
+const KEY_PREFIX = /^\s*("(?:\\.|[^\\"])*"\s*:\s*)/;
+
+// wasText is the old value of a changed line as shown after the new one:
+// without indentation, a trailing comma, or the key both lines share.
+export function wasText(oldText: string, newText: string): string {
+  let text = oldText.trim();
+  const oldKey = oldText.match(KEY_PREFIX);
+  const newKey = newText.match(KEY_PREFIX);
+  if (oldKey && newKey && oldKey[1].replace(/\s+$/, '') === newKey[1].replace(/\s+$/, '')) {
+    text = oldText.slice(oldKey[0].length).trim();
+  }
+  return text.replace(/,$/, '');
+}
+
+// summarizeCounts reads "1 removed · 3 changed · 5 added lines", skipping zeros.
+export function summarizeCounts(counts: RevisionDiff['counts']): string {
+  const parts = (['removed', 'changed', 'added'] as const).filter((kind) => counts[kind] > 0);
+  if (parts.length === 0) return '';
+  const last = counts[parts[parts.length - 1]];
+  return `${parts.map((kind) => `${counts[kind]} ${kind}`).join(' · ')} ${last === 1 ? 'line' : 'lines'}`;
+}
+
+// chipLabel is the accessible name of a jump chip, e.g. "Jump to changed lines 2-3".
+export function chipLabel(hunk: DiffHunk): string {
+  const isOld = hunk.label.startsWith('old ');
+  const range = isOld ? hunk.label.slice(4) : hunk.label;
+  const noun = range.includes('-') ? 'lines' : 'line';
+  return `Jump to ${hunk.kind} ${noun} ${range}${isOld ? ' of the old revision' : ''}`;
+}
+
+// rowLabel is the visually hidden prefix that announces a changed row.
+export function rowLabel(line: DiffLine): string {
+  if (line.kind === 'same') return '';
+  if (line.kind === 'removed') return `${KIND_NAME.removed}, old line ${line.oldNumber}: `;
+  return `${KIND_NAME[line.kind]}, line ${line.newNumber}: `;
+}
+
+export function sideLabel(kind: DiffLineKind, side: 'old' | 'new', number: number): string {
+  if (kind === 'same') return '';
+  return `${KIND_NAME[kind]}, ${side} line ${number}: `;
+}
+
+export function foldLabel(count: number): string {
+  return `Show ${count.toLocaleString('en-US')} unchanged ${count === 1 ? 'line' : 'lines'}`;
+}
+
+export function tooLargeMessage(lineCount: number): string {
+  return (
+    `This snapshot has ${lineCount.toLocaleString('en-US')} lines, which is more than can be compared here. ` +
+    'Copy both snapshots and compare them locally.'
+  );
+}

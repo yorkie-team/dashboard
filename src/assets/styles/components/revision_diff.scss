@@ -1,0 +1,384 @@
+/*
+ * Copyright 2026 The Yorkie Authors. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+@use '../base/mixins-lib';
+@use '../base/variables';
+
+// Row fills are the alpha tokens thinned with color-mix so syntax colors and
+// line numbers keep 4.5:1 on every tinted row: --*-alpha-light is 24% in light
+// and 40% in dark, so 67% and 30% leave about 16% and 12%.
+.revision_diff {
+  --rd-fill: 67%;
+  --rd-removed: color-mix(in srgb, var(--red-alpha-light) var(--rd-fill), transparent);
+  --rd-changed: color-mix(in srgb, var(--yellow-alpha-light) var(--rd-fill), transparent);
+  --rd-added: color-mix(in srgb, var(--green-alpha-light) var(--rd-fill), transparent);
+
+  position: relative;
+
+  .rd_glyph {
+    font-family: variables.$font-family-roboto;
+    font-weight: 600;
+    text-align: center;
+    user-select: none;
+  }
+
+  .is_removed .rd_glyph {
+    color: var(--red-ink);
+  }
+
+  .is_changed .rd_glyph {
+    color: var(--gray-900);
+  }
+
+  .is_added .rd_glyph {
+    color: var(--green-ink);
+  }
+
+  // Jump bar
+  .rd_jumpbar {
+    position: sticky;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: variables.$spacing_8;
+    padding: variables.$spacing_8 variables.$spacing_16;
+    margin-top: -(variables.$spacing_8);
+    border-bottom: 1px solid var(--gray-300);
+    background: var(--gray-000);
+  }
+
+  .rd_jump_title,
+  .rd_summary,
+  .rd_more {
+    @include mixins-lib.rfonts(12, 20, 400);
+    color: var(--gray-700);
+    white-space: nowrap;
+  }
+
+  .rd_chips {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .rd_chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 1px variables.$spacing_8;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    font-family: variables.$font-family-roboto;
+    @include mixins-lib.rfonts(12, 20, 400);
+    color: var(--gray-900);
+    cursor: pointer;
+
+    &.is_removed {
+      background: var(--rd-removed);
+    }
+
+    &.is_changed {
+      background: var(--rd-changed);
+    }
+
+    &.is_added {
+      background: var(--rd-added);
+    }
+
+    &:hover {
+      border-color: var(--gray-400);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--gray-900);
+      outline-offset: 2px;
+    }
+  }
+
+  .rd_summary {
+    margin-left: auto;
+  }
+
+  // Messages: loading, no differences, too large
+  .rd_message {
+    margin: 0;
+    padding: 20px variables.$spacing_16;
+    @include mixins-lib.rfonts(14, 20, 400);
+    text-align: center;
+    color: var(--gray-700);
+
+    &.is_loading {
+      padding: 0 variables.$spacing_16;
+      font-family: variables.$font-family-roboto;
+      @include mixins-lib.rfonts(14, 24, 400);
+      text-align: left;
+    }
+  }
+
+  // Body grid: rows share the column tracks through subgrid, so line numbers
+  // line up and a row's fill spans the full width.
+  .rd_body {
+    display: grid;
+    width: max-content;
+    min-width: 100%;
+
+    &.is_unified {
+      grid-template-columns: auto auto auto minmax(max-content, 1fr);
+    }
+
+    &.is_split {
+      grid-template-columns: auto auto minmax(max-content, 1fr) auto auto minmax(max-content, 1fr);
+    }
+  }
+
+  &.is_wrap .rd_body {
+    width: 100%;
+
+    &.is_unified {
+      grid-template-columns: auto auto auto minmax(0, 1fr);
+    }
+
+    &.is_split {
+      grid-template-columns: auto auto minmax(0, 1fr) auto auto minmax(0, 1fr);
+    }
+  }
+
+  .rd_split_header,
+  .rd_split_list,
+  .rd_row,
+  .rd_side {
+    display: grid;
+    grid-template-columns: subgrid;
+  }
+
+  .rd_split_header,
+  .rd_split_list,
+  .rd_row,
+  .rd_fold {
+    grid-column: 1 / -1;
+  }
+
+  .rd_split_header {
+    border-bottom: 1px solid var(--gray-300);
+    background: var(--gray-50);
+  }
+
+  .rd_split_label {
+    grid-column: span 3;
+    // Long labels must not widen the code columns.
+    width: 0;
+    min-width: 100%;
+    box-sizing: border-box;
+    padding: 4px variables.$spacing_16;
+    @include mixins-lib.rfonts(12, 20, 500);
+    @include mixins-lib.ellipsis;
+    color: var(--gray-800);
+  }
+
+  .rd_split_label:first-child,
+  .rd_side:first-child {
+    border-right: 1px solid var(--gray-300);
+  }
+
+  .rd_row {
+    position: relative;
+    min-height: 24px;
+
+    &.is_removed {
+      background: var(--rd-removed);
+    }
+
+    &.is_changed {
+      background: var(--rd-changed);
+    }
+
+    &.is_added {
+      background: var(--rd-added);
+    }
+
+    &:focus {
+      outline: none;
+    }
+
+    // Jump emphasis: a ring around the hunk that fades in and out.
+    &::after {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      box-shadow: inset 0 0 0 0 transparent;
+      transition: box-shadow 200ms ease-out;
+      content: '';
+    }
+
+    &.is_emphasized::after {
+      box-shadow:
+        inset 2px 0 0 0 var(--gray-800),
+        inset -2px 0 0 0 var(--gray-800);
+    }
+
+    &.is_emphasized_first::after {
+      box-shadow:
+        inset 2px 0 0 0 var(--gray-800),
+        inset -2px 0 0 0 var(--gray-800),
+        inset 0 2px 0 0 var(--gray-800);
+    }
+
+    &.is_emphasized_last::after {
+      box-shadow:
+        inset 2px 0 0 0 var(--gray-800),
+        inset -2px 0 0 0 var(--gray-800),
+        inset 0 -2px 0 0 var(--gray-800);
+    }
+
+    &.is_emphasized_first.is_emphasized_last::after {
+      box-shadow: inset 0 0 0 2px var(--gray-800);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      &::after {
+        transition: none;
+      }
+    }
+  }
+
+  .rd_side {
+    grid-column: span 3;
+
+    &.is_removed {
+      background: var(--rd-removed);
+    }
+
+    &.is_changed {
+      background: var(--rd-changed);
+    }
+
+    &.is_added {
+      background: var(--rd-added);
+    }
+
+    &.is_gap {
+      min-height: 24px;
+      background: var(--gray-100);
+    }
+  }
+
+  .rd_num {
+    padding: 0 variables.$spacing_8 0 variables.$spacing_16;
+    font-family: variables.$font-family-roboto;
+    @include mixins-lib.rfonts(12, 24, 400);
+    text-align: right;
+    color: var(--gray-700);
+    user-select: none;
+
+    & + .rd_num {
+      padding-left: variables.$spacing_8;
+    }
+  }
+
+  .rd_glyph {
+    min-width: 1ch;
+    padding: 0 variables.$spacing_8 0 4px;
+    @include mixins-lib.rfonts(14, 24);
+  }
+
+  .rd_code {
+    position: relative;
+    min-width: 0;
+    padding-right: variables.$spacing_16;
+    font-family: variables.$font-family-roboto;
+    @include mixins-lib.rfonts(14, 24, 400);
+    white-space: pre;
+  }
+
+  // CodeLine renders Prism markup meant for the CodeBlock table; lay it out inline.
+  .rd_code .prism-code {
+    display: inline;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    background: none;
+    font: inherit;
+  }
+
+  .rd_code .token-line,
+  .rd_code .line-content {
+    display: inline;
+    padding: 0;
+    font: inherit;
+  }
+
+  .rd_code .token {
+    white-space: pre;
+  }
+
+  .rd_was {
+    margin-left: 2ch;
+    color: var(--gray-700);
+    user-select: none;
+  }
+
+  .rd_sr {
+    user-select: none;
+  }
+
+  &.is_wrap {
+    .rd_code,
+    .rd_code .token {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .rd_fold_button {
+    display: block;
+    width: 100%;
+    padding: 4px 0;
+    border-block: 1px solid var(--gray-200);
+    background: var(--gray-50);
+    @include mixins-lib.rfonts(12, 24, 500);
+    text-align: left;
+    color: var(--gray-700);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--gray-100);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--gray-900);
+      outline-offset: -2px;
+    }
+  }
+
+  .rd_fold_label {
+    position: sticky;
+    left: variables.$spacing_16;
+    padding: 0 variables.$spacing_16;
+  }
+}
+
+.darkmode .revision_diff {
+  --rd-fill: 30%;
+}
