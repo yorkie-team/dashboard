@@ -22,6 +22,50 @@ import type { BinaryReadOptions, FieldList, JsonReadOptions, JsonValue, PartialM
 import { BoolValue, Int32Value, Int64Value, Message, proto3, protoInt64, StringValue, Timestamp, UInt64Value } from "@bufbuild/protobuf";
 
 /**
+ * RestoreMode selects the identity-preserving path. RESTORE_MODE_UNSPECIFIED
+ * means an ordinary edit (no restore semantics), keeping forward edits
+ * unchanged on the wire.
+ *
+ * For elements it selects between reviving the element already in the tree and
+ * inserting a copy of it. The copy is what undo does today, and because a
+ * deep copy keeps every descendant's created_at, it puts a second live element
+ * under ids the document is indexed by. Reviving needs a replicated liveness
+ * register -- removed_at paired with revived_at on each element -- so that
+ * every replica resolves a remove/revive race the same way, with a tie going
+ * to the removal as the shipped remove register already does.
+ *
+ * The branch cannot be chosen from local state. A replica that collected
+ * between the removal and the undo has purged the tombstone, and one that
+ * joined from a later snapshot never had it, so "revive if a tombstone is
+ * present" is a function of local collection timing and the same change log
+ * would produce different documents. That is why the branch is on the wire.
+ *
+ * @generated from enum yorkie.v1.RestoreMode
+ */
+export enum RestoreMode {
+  /**
+   * @generated from enum value: RESTORE_MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: RESTORE_MODE_RESTORE = 1;
+   */
+  RESTORE = 1,
+
+  /**
+   * @generated from enum value: RESTORE_MODE_RETOMBSTONE = 2;
+   */
+  RETOMBSTONE = 2,
+}
+// Retrieve enum metadata with: proto3.getEnumType(RestoreMode)
+proto3.util.setEnumType(RestoreMode, "yorkie.v1.RestoreMode", [
+  { no: 0, name: "RESTORE_MODE_UNSPECIFIED" },
+  { no: 1, name: "RESTORE_MODE_RESTORE" },
+  { no: 2, name: "RESTORE_MODE_RETOMBSTONE" },
+]);
+
+/**
  * @generated from enum yorkie.v1.ValueType
  */
 export enum ValueType {
@@ -94,6 +138,11 @@ export enum ValueType {
    * @generated from enum value: VALUE_TYPE_TREE = 13;
    */
   TREE = 13,
+
+  /**
+   * @generated from enum value: VALUE_TYPE_INTEGER_DEDUP_CNT = 14;
+   */
+  INTEGER_DEDUP_CNT = 14,
 }
 // Retrieve enum metadata with: proto3.getEnumType(ValueType)
 proto3.util.setEnumType(ValueType, "yorkie.v1.ValueType", [
@@ -111,6 +160,7 @@ proto3.util.setEnumType(ValueType, "yorkie.v1.ValueType", [
   { no: 11, name: "VALUE_TYPE_INTEGER_CNT" },
   { no: 12, name: "VALUE_TYPE_LONG_CNT" },
   { no: 13, name: "VALUE_TYPE_TREE" },
+  { no: 14, name: "VALUE_TYPE_INTEGER_DEDUP_CNT" },
 ]);
 
 /**
@@ -220,9 +270,13 @@ export class ChangePack extends Message<ChangePack> {
   changes: Change[] = [];
 
   /**
-   * deprecated
+   * min_synced_ticket is superseded by version_vector and is written by no
+   * SDK and read by no server. It stays declared rather than `reserved`
+   * because the repository gates proto changes on buf's FILE category, whose
+   * FIELD_NO_DELETE fires on a removed number even when it is reserved.
    *
-   * @generated from field: yorkie.v1.TimeTicket min_synced_ticket = 5;
+   * @generated from field: yorkie.v1.TimeTicket min_synced_ticket = 5 [deprecated = true];
+   * @deprecated
    */
   minSyncedTicket?: TimeTicket;
 
@@ -235,6 +289,27 @@ export class ChangePack extends Message<ChangePack> {
    * @generated from field: yorkie.v1.VersionVector version_vector = 7;
    */
   versionVector?: VersionVector;
+
+  /**
+   * @generated from field: int64 epoch = 8;
+   */
+  epoch = protoInt64.zero;
+
+  /**
+   * capabilities is the negotiation channel for wire features a peer may not
+   * understand. A server sets it on the pack it returns to advertise what it
+   * supports; a client must treat absence as "unsupported" rather than as
+   * "unknown", because a server that predates a feature cannot say so.
+   *
+   * It exists because a server does not store the bytes a client sent: it
+   * re-encodes from its own domain model, so a field it does not know is
+   * dropped from the stored change log and the push still succeeds. Without a
+   * handshake a client cannot tell that its restore was silently downgraded to
+   * an ordinary insert. Measured against a pinned v0.7.20 server.
+   *
+   * @generated from field: repeated string capabilities = 9;
+   */
+  capabilities: string[] = [];
 
   constructor(data?: PartialMessage<ChangePack>) {
     super();
@@ -251,6 +326,8 @@ export class ChangePack extends Message<ChangePack> {
     { no: 5, name: "min_synced_ticket", kind: "message", T: TimeTicket },
     { no: 6, name: "is_removed", kind: "scalar", T: 8 /* ScalarType.BOOL */ },
     { no: 7, name: "version_vector", kind: "message", T: VersionVector },
+    { no: 8, name: "epoch", kind: "scalar", T: 3 /* ScalarType.INT64 */ },
+    { no: 9, name: "capabilities", kind: "scalar", T: 9 /* ScalarType.STRING */, repeated: true },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): ChangePack {
@@ -322,6 +399,168 @@ export class Change extends Message<Change> {
 
   static equals(a: Change | PlainMessage<Change> | undefined, b: Change | PlainMessage<Change> | undefined): boolean {
     return proto3.util.equals(Change, a, b);
+  }
+}
+
+/**
+ * ChangeDigest is the metadata of a stored change without its operations.
+ *
+ * @generated from message yorkie.v1.ChangeDigest
+ */
+export class ChangeDigest extends Message<ChangeDigest> {
+  /**
+   * @generated from field: int64 server_seq = 1;
+   */
+  serverSeq = protoInt64.zero;
+
+  /**
+   * @generated from field: uint32 client_seq = 2;
+   */
+  clientSeq = 0;
+
+  /**
+   * @generated from field: int64 lamport = 3;
+   */
+  lamport = protoInt64.zero;
+
+  /**
+   * @generated from field: bytes actor_id = 4;
+   */
+  actorId = new Uint8Array(0);
+
+  /**
+   * client_key is the key of the client the actor belongs to, or empty when
+   * it is unknown or the change is a system change. A client key identifies
+   * whoever activated a client with it, not an authenticated person.
+   *
+   * @generated from field: string client_key = 5;
+   */
+  clientKey = "";
+
+  /**
+   * system is true when the change is stamped with the initial actor: a
+   * server-side write, a revision restore, compaction, or a client that
+   * skipped SetActor.
+   *
+   * @generated from field: bool system = 6;
+   */
+  system = false;
+
+  /**
+   * compacted_base is true for a system change at server_seq 1 of a
+   * compacted document, which is normally the change compaction writes.
+   *
+   * @generated from field: bool compacted_base = 7;
+   */
+  compactedBase = false;
+
+  /**
+   * @generated from field: string message = 8;
+   */
+  message = "";
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 9;
+   */
+  createdAt?: Timestamp;
+
+  /**
+   * operation_counts counts the change's operations by type. Keys are the
+   * Operation body names: set, add, move, remove, edit, style, increase,
+   * tree_edit, tree_style and array_set.
+   *
+   * @generated from field: map<string, int32> operation_counts = 10;
+   */
+  operationCounts: { [key: string]: number } = {};
+
+  constructor(data?: PartialMessage<ChangeDigest>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "yorkie.v1.ChangeDigest";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+    { no: 1, name: "server_seq", kind: "scalar", T: 3 /* ScalarType.INT64 */ },
+    { no: 2, name: "client_seq", kind: "scalar", T: 13 /* ScalarType.UINT32 */ },
+    { no: 3, name: "lamport", kind: "scalar", T: 3 /* ScalarType.INT64 */ },
+    { no: 4, name: "actor_id", kind: "scalar", T: 12 /* ScalarType.BYTES */ },
+    { no: 5, name: "client_key", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 6, name: "system", kind: "scalar", T: 8 /* ScalarType.BOOL */ },
+    { no: 7, name: "compacted_base", kind: "scalar", T: 8 /* ScalarType.BOOL */ },
+    { no: 8, name: "message", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 9, name: "created_at", kind: "message", T: Timestamp },
+    { no: 10, name: "operation_counts", kind: "map", K: 9 /* ScalarType.STRING */, V: {kind: "scalar", T: 5 /* ScalarType.INT32 */} },
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): ChangeDigest {
+    return new ChangeDigest().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): ChangeDigest {
+    return new ChangeDigest().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): ChangeDigest {
+    return new ChangeDigest().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: ChangeDigest | PlainMessage<ChangeDigest> | undefined, b: ChangeDigest | PlainMessage<ChangeDigest> | undefined): boolean {
+    return proto3.util.equals(ChangeDigest, a, b);
+  }
+}
+
+/**
+ * HistoryRange describes which part of a document's change history is
+ * available. server_seq is only meaningful within an epoch.
+ *
+ * @generated from message yorkie.v1.HistoryRange
+ */
+export class HistoryRange extends Message<HistoryRange> {
+  /**
+   * @generated from field: int64 epoch = 1;
+   */
+  epoch = protoInt64.zero;
+
+  /**
+   * @generated from field: int64 last_seq = 2;
+   */
+  lastSeq = protoInt64.zero;
+
+  /**
+   * compacted_at is unset when the document has never been compacted.
+   *
+   * @generated from field: google.protobuf.Timestamp compacted_at = 3;
+   */
+  compactedAt?: Timestamp;
+
+  constructor(data?: PartialMessage<HistoryRange>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "yorkie.v1.HistoryRange";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+    { no: 1, name: "epoch", kind: "scalar", T: 3 /* ScalarType.INT64 */ },
+    { no: 2, name: "last_seq", kind: "scalar", T: 3 /* ScalarType.INT64 */ },
+    { no: 3, name: "compacted_at", kind: "message", T: Timestamp },
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): HistoryRange {
+    return new HistoryRange().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): HistoryRange {
+    return new HistoryRange().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): HistoryRange {
+    return new HistoryRange().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: HistoryRange | PlainMessage<HistoryRange> | undefined, b: HistoryRange | PlainMessage<HistoryRange> | undefined): boolean {
+    return proto3.util.equals(HistoryRange, a, b);
   }
 }
 
@@ -553,6 +792,11 @@ export class Operation_Set extends Message<Operation_Set> {
    */
   executedAt?: TimeTicket;
 
+  /**
+   * @generated from field: yorkie.v1.RestoreMode restore_mode = 5;
+   */
+  restoreMode = RestoreMode.UNSPECIFIED;
+
   constructor(data?: PartialMessage<Operation_Set>) {
     super();
     proto3.util.initPartial(data, this);
@@ -565,6 +809,7 @@ export class Operation_Set extends Message<Operation_Set> {
     { no: 2, name: "key", kind: "scalar", T: 9 /* ScalarType.STRING */ },
     { no: 3, name: "value", kind: "message", T: JSONElementSimple },
     { no: 4, name: "executed_at", kind: "message", T: TimeTicket },
+    { no: 5, name: "restore_mode", kind: "enum", T: proto3.getEnumType(RestoreMode) },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): Operation_Set {
@@ -608,6 +853,11 @@ export class Operation_Add extends Message<Operation_Add> {
    */
   executedAt?: TimeTicket;
 
+  /**
+   * @generated from field: yorkie.v1.RestoreMode restore_mode = 5;
+   */
+  restoreMode = RestoreMode.UNSPECIFIED;
+
   constructor(data?: PartialMessage<Operation_Add>) {
     super();
     proto3.util.initPartial(data, this);
@@ -620,6 +870,7 @@ export class Operation_Add extends Message<Operation_Add> {
     { no: 2, name: "prev_created_at", kind: "message", T: TimeTicket },
     { no: 3, name: "value", kind: "message", T: JSONElementSimple },
     { no: 4, name: "executed_at", kind: "message", T: TimeTicket },
+    { no: 5, name: "restore_mode", kind: "enum", T: proto3.getEnumType(RestoreMode) },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): Operation_Add {
@@ -763,9 +1014,12 @@ export class Operation_Edit extends Message<Operation_Edit> {
   to?: TextNodePos;
 
   /**
-   * deprecated
+   * created_at_map_by_actor is superseded by the change's version vector and
+   * is written by no SDK. See ChangePack.min_synced_ticket for why it is
+   * deprecated rather than reserved.
    *
-   * @generated from field: map<string, yorkie.v1.TimeTicket> created_at_map_by_actor = 4;
+   * @generated from field: map<string, yorkie.v1.TimeTicket> created_at_map_by_actor = 4 [deprecated = true];
+   * @deprecated
    */
   createdAtMapByActor: { [key: string]: TimeTicket } = {};
 
@@ -784,6 +1038,29 @@ export class Operation_Edit extends Message<Operation_Edit> {
    */
   attributes: { [key: string]: string } = {};
 
+  /**
+   * identity-preserving undo/redo
+   *
+   * @generated from field: repeated yorkie.v1.RestoreSpan restore_spans = 8;
+   */
+  restoreSpans: RestoreSpan[] = [];
+
+  /**
+   * @generated from field: yorkie.v1.RestoreMode restore_mode = 9;
+   */
+  restoreMode = RestoreMode.UNSPECIFIED;
+
+  /**
+   * retombstone_spans is the companion span set for an identity-preserving
+   * reverse op: restore_spans is content the reversed edit removed (to
+   * revive), retombstone_spans is content it inserted (to re-remove). Both
+   * are addressed by original identity so a revived neighbour keeps its
+   * relative order across chained undo/redo. restore_mode selects direction.
+   *
+   * @generated from field: repeated yorkie.v1.RestoreSpan retombstone_spans = 10;
+   */
+  retombstoneSpans: RestoreSpan[] = [];
+
   constructor(data?: PartialMessage<Operation_Edit>) {
     super();
     proto3.util.initPartial(data, this);
@@ -799,6 +1076,9 @@ export class Operation_Edit extends Message<Operation_Edit> {
     { no: 5, name: "content", kind: "scalar", T: 9 /* ScalarType.STRING */ },
     { no: 6, name: "executed_at", kind: "message", T: TimeTicket },
     { no: 7, name: "attributes", kind: "map", K: 9 /* ScalarType.STRING */, V: {kind: "scalar", T: 9 /* ScalarType.STRING */} },
+    { no: 8, name: "restore_spans", kind: "message", T: RestoreSpan, repeated: true },
+    { no: 9, name: "restore_mode", kind: "enum", T: proto3.getEnumType(RestoreMode) },
+    { no: 10, name: "retombstone_spans", kind: "message", T: RestoreSpan, repeated: true },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): Operation_Edit {
@@ -848,9 +1128,10 @@ export class Operation_Style extends Message<Operation_Style> {
   executedAt?: TimeTicket;
 
   /**
-   * deprecated
+   * Deprecated for the same reason as Edit.created_at_map_by_actor.
    *
-   * @generated from field: map<string, yorkie.v1.TimeTicket> created_at_map_by_actor = 6;
+   * @generated from field: map<string, yorkie.v1.TimeTicket> created_at_map_by_actor = 6 [deprecated = true];
+   * @deprecated
    */
   createdAtMapByActor: { [key: string]: TimeTicket } = {};
 
@@ -912,6 +1193,11 @@ export class Operation_Increase extends Message<Operation_Increase> {
    */
   executedAt?: TimeTicket;
 
+  /**
+   * @generated from field: string actor = 4;
+   */
+  actor = "";
+
   constructor(data?: PartialMessage<Operation_Increase>) {
     super();
     proto3.util.initPartial(data, this);
@@ -923,6 +1209,7 @@ export class Operation_Increase extends Message<Operation_Increase> {
     { no: 1, name: "parent_created_at", kind: "message", T: TimeTicket },
     { no: 2, name: "value", kind: "message", T: JSONElementSimple },
     { no: 3, name: "executed_at", kind: "message", T: TimeTicket },
+    { no: 4, name: "actor", kind: "scalar", T: 9 /* ScalarType.STRING */ },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): Operation_Increase {
@@ -962,9 +1249,10 @@ export class Operation_TreeEdit extends Message<Operation_TreeEdit> {
   to?: TreePos;
 
   /**
-   * deprecated
+   * Deprecated for the same reason as Edit.created_at_map_by_actor.
    *
-   * @generated from field: map<string, yorkie.v1.TimeTicket> created_at_map_by_actor = 4;
+   * @generated from field: map<string, yorkie.v1.TimeTicket> created_at_map_by_actor = 4 [deprecated = true];
+   * @deprecated
    */
   createdAtMapByActor: { [key: string]: TimeTicket } = {};
 
@@ -983,6 +1271,33 @@ export class Operation_TreeEdit extends Message<Operation_TreeEdit> {
    */
   executedAt?: TimeTicket;
 
+  /**
+   * identity-preserving undo/redo
+   *
+   * @generated from field: repeated yorkie.v1.TreeRestoreSpan restore_spans = 8;
+   */
+  restoreSpans: TreeRestoreSpan[] = [];
+
+  /**
+   * @generated from field: yorkie.v1.RestoreMode restore_mode = 9;
+   */
+  restoreMode = RestoreMode.UNSPECIFIED;
+
+  /**
+   * @generated from field: repeated yorkie.v1.TreeRestoreSpan retombstone_spans = 10;
+   */
+  retombstoneSpans: TreeRestoreSpan[] = [];
+
+  /**
+   * split_tickets carries the tickets the originating replica issued for the
+   * nodes an element split creates, in issue order. Empty for a change
+   * written before this field existed, which replays through the simulation
+   * that reconstructed them from executed_at and the content count.
+   *
+   * @generated from field: repeated yorkie.v1.TimeTicket split_tickets = 11;
+   */
+  splitTickets: TimeTicket[] = [];
+
   constructor(data?: PartialMessage<Operation_TreeEdit>) {
     super();
     proto3.util.initPartial(data, this);
@@ -998,6 +1313,10 @@ export class Operation_TreeEdit extends Message<Operation_TreeEdit> {
     { no: 5, name: "contents", kind: "message", T: TreeNodes, repeated: true },
     { no: 7, name: "split_level", kind: "scalar", T: 5 /* ScalarType.INT32 */ },
     { no: 6, name: "executed_at", kind: "message", T: TimeTicket },
+    { no: 8, name: "restore_spans", kind: "message", T: TreeRestoreSpan, repeated: true },
+    { no: 9, name: "restore_mode", kind: "enum", T: proto3.getEnumType(RestoreMode) },
+    { no: 10, name: "retombstone_spans", kind: "message", T: TreeRestoreSpan, repeated: true },
+    { no: 11, name: "split_tickets", kind: "message", T: TimeTicket, repeated: true },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): Operation_TreeEdit {
@@ -1052,9 +1371,10 @@ export class Operation_TreeStyle extends Message<Operation_TreeStyle> {
   attributesToRemove: string[] = [];
 
   /**
-   * deprecated
+   * Deprecated for the same reason as Edit.created_at_map_by_actor.
    *
-   * @generated from field: map<string, yorkie.v1.TimeTicket> created_at_map_by_actor = 7;
+   * @generated from field: map<string, yorkie.v1.TimeTicket> created_at_map_by_actor = 7 [deprecated = true];
+   * @deprecated
    */
   createdAtMapByActor: { [key: string]: TimeTicket } = {};
 
@@ -1116,6 +1436,11 @@ export class Operation_ArraySet extends Message<Operation_ArraySet> {
    */
   executedAt?: TimeTicket;
 
+  /**
+   * @generated from field: yorkie.v1.RestoreMode restore_mode = 5;
+   */
+  restoreMode = RestoreMode.UNSPECIFIED;
+
   constructor(data?: PartialMessage<Operation_ArraySet>) {
     super();
     proto3.util.initPartial(data, this);
@@ -1128,6 +1453,7 @@ export class Operation_ArraySet extends Message<Operation_ArraySet> {
     { no: 2, name: "created_at", kind: "message", T: TimeTicket },
     { no: 3, name: "value", kind: "message", T: JSONElementSimple },
     { no: 4, name: "executed_at", kind: "message", T: TimeTicket },
+    { no: 5, name: "restore_mode", kind: "enum", T: proto3.getEnumType(RestoreMode) },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): Operation_ArraySet {
@@ -1148,6 +1474,12 @@ export class Operation_ArraySet extends Message<Operation_ArraySet> {
 }
 
 /**
+ * JSONElementSimple is the value an operation carries: the element's identity
+ * plus its encoded contents. Its moved_at and removed_at carry no lifecycle
+ * state -- nothing ever wrote them, because an element reaching a replica
+ * inside an operation has neither moved nor been removed yet. The snapshot
+ * form, JSONElement, is where both are actually populated.
+ *
  * @generated from message yorkie.v1.JSONElementSimple
  */
 export class JSONElementSimple extends Message<JSONElementSimple> {
@@ -1157,12 +1489,17 @@ export class JSONElementSimple extends Message<JSONElementSimple> {
   createdAt?: TimeTicket;
 
   /**
-   * @generated from field: yorkie.v1.TimeTicket moved_at = 2;
+   * Never written. See the message comment; deprecated rather than reserved
+   * for the reason given on ChangePack.min_synced_ticket.
+   *
+   * @generated from field: yorkie.v1.TimeTicket moved_at = 2 [deprecated = true];
+   * @deprecated
    */
   movedAt?: TimeTicket;
 
   /**
-   * @generated from field: yorkie.v1.TimeTicket removed_at = 3;
+   * @generated from field: yorkie.v1.TimeTicket removed_at = 3 [deprecated = true];
+   * @deprecated
    */
   removedAt?: TimeTicket;
 
@@ -1310,6 +1647,14 @@ export class JSONElement_JSONObject extends Message<JSONElement_JSONObject> {
    */
   removedAt?: TimeTicket;
 
+  /**
+   * revived_at is the revive half of the liveness register. See the comment
+   * on RestoreMode for why an element needs one.
+   *
+   * @generated from field: yorkie.v1.TimeTicket revived_at = 5;
+   */
+  revivedAt?: TimeTicket;
+
   constructor(data?: PartialMessage<JSONElement_JSONObject>) {
     super();
     proto3.util.initPartial(data, this);
@@ -1322,6 +1667,7 @@ export class JSONElement_JSONObject extends Message<JSONElement_JSONObject> {
     { no: 2, name: "created_at", kind: "message", T: TimeTicket },
     { no: 3, name: "moved_at", kind: "message", T: TimeTicket },
     { no: 4, name: "removed_at", kind: "message", T: TimeTicket },
+    { no: 5, name: "revived_at", kind: "message", T: TimeTicket },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): JSONElement_JSONObject {
@@ -1365,6 +1711,11 @@ export class JSONElement_JSONArray extends Message<JSONElement_JSONArray> {
    */
   removedAt?: TimeTicket;
 
+  /**
+   * @generated from field: yorkie.v1.TimeTicket revived_at = 5;
+   */
+  revivedAt?: TimeTicket;
+
   constructor(data?: PartialMessage<JSONElement_JSONArray>) {
     super();
     proto3.util.initPartial(data, this);
@@ -1377,6 +1728,7 @@ export class JSONElement_JSONArray extends Message<JSONElement_JSONArray> {
     { no: 2, name: "created_at", kind: "message", T: TimeTicket },
     { no: 3, name: "moved_at", kind: "message", T: TimeTicket },
     { no: 4, name: "removed_at", kind: "message", T: TimeTicket },
+    { no: 5, name: "revived_at", kind: "message", T: TimeTicket },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): JSONElement_JSONArray {
@@ -1425,6 +1777,11 @@ export class JSONElement_Primitive extends Message<JSONElement_Primitive> {
    */
   removedAt?: TimeTicket;
 
+  /**
+   * @generated from field: yorkie.v1.TimeTicket revived_at = 6;
+   */
+  revivedAt?: TimeTicket;
+
   constructor(data?: PartialMessage<JSONElement_Primitive>) {
     super();
     proto3.util.initPartial(data, this);
@@ -1438,6 +1795,7 @@ export class JSONElement_Primitive extends Message<JSONElement_Primitive> {
     { no: 3, name: "created_at", kind: "message", T: TimeTicket },
     { no: 4, name: "moved_at", kind: "message", T: TimeTicket },
     { no: 5, name: "removed_at", kind: "message", T: TimeTicket },
+    { no: 6, name: "revived_at", kind: "message", T: TimeTicket },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): JSONElement_Primitive {
@@ -1481,6 +1839,11 @@ export class JSONElement_Text extends Message<JSONElement_Text> {
    */
   removedAt?: TimeTicket;
 
+  /**
+   * @generated from field: yorkie.v1.TimeTicket revived_at = 5;
+   */
+  revivedAt?: TimeTicket;
+
   constructor(data?: PartialMessage<JSONElement_Text>) {
     super();
     proto3.util.initPartial(data, this);
@@ -1493,6 +1856,7 @@ export class JSONElement_Text extends Message<JSONElement_Text> {
     { no: 2, name: "created_at", kind: "message", T: TimeTicket },
     { no: 3, name: "moved_at", kind: "message", T: TimeTicket },
     { no: 4, name: "removed_at", kind: "message", T: TimeTicket },
+    { no: 5, name: "revived_at", kind: "message", T: TimeTicket },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): JSONElement_Text {
@@ -1541,6 +1905,16 @@ export class JSONElement_Counter extends Message<JSONElement_Counter> {
    */
   removedAt?: TimeTicket;
 
+  /**
+   * @generated from field: bytes hll_registers = 7;
+   */
+  hllRegisters = new Uint8Array(0);
+
+  /**
+   * @generated from field: yorkie.v1.TimeTicket revived_at = 8;
+   */
+  revivedAt?: TimeTicket;
+
   constructor(data?: PartialMessage<JSONElement_Counter>) {
     super();
     proto3.util.initPartial(data, this);
@@ -1554,6 +1928,8 @@ export class JSONElement_Counter extends Message<JSONElement_Counter> {
     { no: 3, name: "created_at", kind: "message", T: TimeTicket },
     { no: 4, name: "moved_at", kind: "message", T: TimeTicket },
     { no: 5, name: "removed_at", kind: "message", T: TimeTicket },
+    { no: 7, name: "hll_registers", kind: "scalar", T: 12 /* ScalarType.BYTES */ },
+    { no: 8, name: "revived_at", kind: "message", T: TimeTicket },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): JSONElement_Counter {
@@ -1597,6 +1973,11 @@ export class JSONElement_Tree extends Message<JSONElement_Tree> {
    */
   removedAt?: TimeTicket;
 
+  /**
+   * @generated from field: yorkie.v1.TimeTicket revived_at = 5;
+   */
+  revivedAt?: TimeTicket;
+
   constructor(data?: PartialMessage<JSONElement_Tree>) {
     super();
     proto3.util.initPartial(data, this);
@@ -1609,6 +1990,7 @@ export class JSONElement_Tree extends Message<JSONElement_Tree> {
     { no: 2, name: "created_at", kind: "message", T: TimeTicket },
     { no: 3, name: "moved_at", kind: "message", T: TimeTicket },
     { no: 4, name: "removed_at", kind: "message", T: TimeTicket },
+    { no: 5, name: "revived_at", kind: "message", T: TimeTicket },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): JSONElement_Tree {
@@ -1672,11 +2054,22 @@ export class RHTNode extends Message<RHTNode> {
 }
 
 /**
+ * RGANode is one position slot of an array, serialized as a flat repeated
+ * field by its container rather than as a linked list. The recursive `next`
+ * is a leftover of the linked-list form: nothing writes it, and because it
+ * stays declared, a server unmarshalling element bytes is still obliged to be
+ * ready to parse a chain as deep as the array is long.
+ *
  * @generated from message yorkie.v1.RGANode
  */
 export class RGANode extends Message<RGANode> {
   /**
-   * @generated from field: yorkie.v1.RGANode next = 1;
+   * Never written; the container's flat `nodes` carries the order instead.
+   * Deprecated rather than reserved for the reason given on
+   * ChangePack.min_synced_ticket.
+   *
+   * @generated from field: yorkie.v1.RGANode next = 1 [deprecated = true];
+   * @deprecated
    */
   next?: RGANode;
 
@@ -1684,6 +2077,21 @@ export class RGANode extends Message<RGANode> {
    * @generated from field: yorkie.v1.JSONElement element = 2;
    */
   element?: JSONElement;
+
+  /**
+   * @generated from field: yorkie.v1.TimeTicket position_created_at = 3;
+   */
+  positionCreatedAt?: TimeTicket;
+
+  /**
+   * @generated from field: yorkie.v1.TimeTicket position_moved_at = 4;
+   */
+  positionMovedAt?: TimeTicket;
+
+  /**
+   * @generated from field: yorkie.v1.TimeTicket position_removed_at = 5;
+   */
+  positionRemovedAt?: TimeTicket;
 
   constructor(data?: PartialMessage<RGANode>) {
     super();
@@ -1695,6 +2103,9 @@ export class RGANode extends Message<RGANode> {
   static readonly fields: FieldList = proto3.util.newFieldList(() => [
     { no: 1, name: "next", kind: "message", T: RGANode },
     { no: 2, name: "element", kind: "message", T: JSONElement },
+    { no: 3, name: "position_created_at", kind: "message", T: TimeTicket },
+    { no: 4, name: "position_moved_at", kind: "message", T: TimeTicket },
+    { no: 5, name: "position_removed_at", kind: "message", T: TimeTicket },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): RGANode {
@@ -1792,6 +2203,20 @@ export class TextNode extends Message<TextNode> {
    */
   attributes: { [key: string]: NodeAttr } = {};
 
+  /**
+   * removal_events is the removal ledger beyond removed_at: every removal of
+   * this node and every undo that cancelled one, except removed_at itself.
+   * An actor's events alternate in ticket order, a removal then the undo
+   * cancelling it, so each is told apart by its place. Empty when removed_at
+   * says it all. A piece recreated after GC records a stand-in removal by the
+   * undoing actor at lamport 0, then its cancel. The pairing relies on an
+   * undo cancelling only its own actor's removal; a change to that rule needs
+   * a new field, not a new reading of this one.
+   *
+   * @generated from field: repeated yorkie.v1.TimeTicket removal_events = 6;
+   */
+  removalEvents: TimeTicket[] = [];
+
   constructor(data?: PartialMessage<TextNode>) {
     super();
     proto3.util.initPartial(data, this);
@@ -1805,6 +2230,7 @@ export class TextNode extends Message<TextNode> {
     { no: 3, name: "removed_at", kind: "message", T: TimeTicket },
     { no: 4, name: "ins_prev_id", kind: "message", T: TextNodeID },
     { no: 5, name: "attributes", kind: "map", K: 9 /* ScalarType.STRING */, V: {kind: "message", T: NodeAttr} },
+    { no: 6, name: "removal_events", kind: "message", T: TimeTicket, repeated: true },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): TextNode {
@@ -1911,6 +2337,25 @@ export class TreeNode extends Message<TreeNode> {
    */
   attributes: { [key: string]: NodeAttr } = {};
 
+  /**
+   * merged_from is set when this node was moved to a new parent by a
+   * concurrent merge. It points to the source parent's ID.
+   *
+   * @generated from field: yorkie.v1.TreeNodeID merged_from = 9;
+   */
+  mergedFrom?: TreeNodeID;
+
+  /**
+   * merged_at records the immutable ticket of the merge operation.
+   * Stored alongside merged_from because the source parent's removed_at
+   * may be overwritten by later LWW tombstones and thus cannot serve as
+   * the merge-time causal boundary for SplitElement. See
+   * docs/design/concurrent-merge-split.md for details.
+   *
+   * @generated from field: yorkie.v1.TimeTicket merged_at = 10;
+   */
+  mergedAt?: TimeTicket;
+
   constructor(data?: PartialMessage<TreeNode>) {
     super();
     proto3.util.initPartial(data, this);
@@ -1927,6 +2372,8 @@ export class TreeNode extends Message<TreeNode> {
     { no: 6, name: "ins_next_id", kind: "message", T: TreeNodeID },
     { no: 7, name: "depth", kind: "scalar", T: 5 /* ScalarType.INT32 */ },
     { no: 8, name: "attributes", kind: "map", K: 9 /* ScalarType.STRING */, V: {kind: "message", T: NodeAttr} },
+    { no: 9, name: "merged_from", kind: "message", T: TreeNodeID },
+    { no: 10, name: "merged_at", kind: "message", T: TimeTicket },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): TreeNode {
@@ -2329,6 +2776,15 @@ export class Project extends Message<Project> {
   channelBatchWindow = "";
 
   /**
+   * webhook_signing_key is the HMAC-SHA256 key of the X-Signature-256 header
+   * on event and auth webhook requests. Empty on a project created before it
+   * existed, whose webhooks are then signed with secret_key.
+   *
+   * @generated from field: string webhook_signing_key = 30;
+   */
+  webhookSigningKey = "";
+
+  /**
    * @generated from field: repeated string allowed_origins = 14;
    */
   allowedOrigins: string[] = [];
@@ -2377,6 +2833,7 @@ export class Project extends Message<Project> {
     { no: 27, name: "auto_revision_enabled", kind: "scalar", T: 8 /* ScalarType.BOOL */ },
     { no: 28, name: "channel_session_ttl", kind: "scalar", T: 9 /* ScalarType.STRING */ },
     { no: 29, name: "channel_batch_window", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 30, name: "webhook_signing_key", kind: "scalar", T: 9 /* ScalarType.STRING */ },
     { no: 14, name: "allowed_origins", kind: "scalar", T: 9 /* ScalarType.STRING */, repeated: true },
     { no: 12, name: "created_at", kind: "message", T: Timestamp },
     { no: 13, name: "updated_at", kind: "message", T: Timestamp },
@@ -2833,6 +3290,14 @@ export class PresenceChange extends Message<PresenceChange> {
    */
   presence?: Presence;
 
+  /**
+   * removed_keys lists the top-level keys a CHANGE_TYPE_PATCH deletes. Unused
+   * by the other change types.
+   *
+   * @generated from field: repeated string removed_keys = 3;
+   */
+  removedKeys: string[] = [];
+
   constructor(data?: PartialMessage<PresenceChange>) {
     super();
     proto3.util.initPartial(data, this);
@@ -2843,6 +3308,7 @@ export class PresenceChange extends Message<PresenceChange> {
   static readonly fields: FieldList = proto3.util.newFieldList(() => [
     { no: 1, name: "type", kind: "enum", T: proto3.getEnumType(PresenceChange_ChangeType) },
     { no: 2, name: "presence", kind: "message", T: Presence },
+    { no: 3, name: "removed_keys", kind: "scalar", T: 9 /* ScalarType.STRING */, repeated: true },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): PresenceChange {
@@ -2885,6 +3351,18 @@ export enum PresenceChange_ChangeType {
    * @generated from enum value: CHANGE_TYPE_CLEAR = 3;
    */
   CLEAR = 3,
+
+  /**
+   * CHANGE_TYPE_PATCH carries only the top-level keys that changed since
+   * the sender's previous presence: set entries in presence, deleted keys
+   * in removed_keys. Clients send it only to a server that advertises the
+   * "presence-patch" capability on ChangePack. The server folds it into
+   * a CHANGE_TYPE_PUT of the full presence before storing, so it never
+   * appears in a pulled change.
+   *
+   * @generated from enum value: CHANGE_TYPE_PATCH = 4;
+   */
+  PATCH = 4,
 }
 // Retrieve enum metadata with: proto3.getEnumType(PresenceChange_ChangeType)
 proto3.util.setEnumType(PresenceChange_ChangeType, "yorkie.v1.PresenceChange.ChangeType", [
@@ -2892,6 +3370,7 @@ proto3.util.setEnumType(PresenceChange_ChangeType, "yorkie.v1.PresenceChange.Cha
   { no: 1, name: "CHANGE_TYPE_PUT" },
   { no: 2, name: "CHANGE_TYPE_DELETE" },
   { no: 3, name: "CHANGE_TYPE_CLEAR" },
+  { no: 4, name: "CHANGE_TYPE_PATCH" },
 ]);
 
 /**
@@ -3063,6 +3542,167 @@ export class TextNodePos extends Message<TextNodePos> {
 
   static equals(a: TextNodePos | PlainMessage<TextNodePos> | undefined, b: TextNodePos | PlainMessage<TextNodePos> | undefined): boolean {
     return proto3.util.equals(TextNodePos, a, b);
+  }
+}
+
+/**
+ * RestoreSpan carries a run of characters from a single original text
+ * insertion, addressed by split-invariant absolute offsets [start, end),
+ * for identity-preserving undo/redo. content and attributes are a deep
+ * copy of the removed value so restore is independent of GC state.
+ *
+ * @generated from message yorkie.v1.RestoreSpan
+ */
+export class RestoreSpan extends Message<RestoreSpan> {
+  /**
+   * @generated from field: yorkie.v1.TimeTicket created_at = 1;
+   */
+  createdAt?: TimeTicket;
+
+  /**
+   * @generated from field: int32 start = 2;
+   */
+  start = 0;
+
+  /**
+   * @generated from field: int32 end = 3;
+   */
+  end = 0;
+
+  /**
+   * @generated from field: string content = 4;
+   */
+  content = "";
+
+  /**
+   * @generated from field: map<string, string> attributes = 5;
+   */
+  attributes: { [key: string]: string } = {};
+
+  constructor(data?: PartialMessage<RestoreSpan>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "yorkie.v1.RestoreSpan";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+    { no: 1, name: "created_at", kind: "message", T: TimeTicket },
+    { no: 2, name: "start", kind: "scalar", T: 5 /* ScalarType.INT32 */ },
+    { no: 3, name: "end", kind: "scalar", T: 5 /* ScalarType.INT32 */ },
+    { no: 4, name: "content", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 5, name: "attributes", kind: "map", K: 9 /* ScalarType.STRING */, V: {kind: "scalar", T: 9 /* ScalarType.STRING */} },
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): RestoreSpan {
+    return new RestoreSpan().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): RestoreSpan {
+    return new RestoreSpan().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): RestoreSpan {
+    return new RestoreSpan().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: RestoreSpan | PlainMessage<RestoreSpan> | undefined, b: RestoreSpan | PlainMessage<RestoreSpan> | undefined): boolean {
+    return proto3.util.equals(RestoreSpan, a, b);
+  }
+}
+
+/**
+ * TreeRestoreSpan carries a tree node run from a single deletion, addressed
+ * by TreeNodeID identity, for identity-preserving Tree undo/redo. Unlike the
+ * text RestoreSpan (flat offsets), a tree span records the node's structure
+ * (type/attrs) and its position anchors, because in a tree id-order is not
+ * sibling-order: left_sibling_id and right_sibling_id are redundant external
+ * boundary anchors of the deleted run, so restore can reconstruct the run's
+ * internal order from the op's own spans and needs only one surviving
+ * boundary to place it. value/attributes are a deep copy so a GC-purged node
+ * can be recreated.
+ *
+ * @generated from message yorkie.v1.TreeRestoreSpan
+ */
+export class TreeRestoreSpan extends Message<TreeRestoreSpan> {
+  /**
+   * @generated from field: yorkie.v1.TreeNodeID id = 1;
+   */
+  id?: TreeNodeID;
+
+  /**
+   * @generated from field: string node_type = 2;
+   */
+  nodeType = "";
+
+  /**
+   * @generated from field: bool is_text = 3;
+   */
+  isText = false;
+
+  /**
+   * @generated from field: int32 length = 4;
+   */
+  length = 0;
+
+  /**
+   * @generated from field: string value = 5;
+   */
+  value = "";
+
+  /**
+   * @generated from field: map<string, yorkie.v1.NodeAttr> attributes = 6;
+   */
+  attributes: { [key: string]: NodeAttr } = {};
+
+  /**
+   * @generated from field: yorkie.v1.TreeNodeID parent_id = 7;
+   */
+  parentId?: TreeNodeID;
+
+  /**
+   * @generated from field: yorkie.v1.TreeNodeID left_sibling_id = 8;
+   */
+  leftSiblingId?: TreeNodeID;
+
+  /**
+   * @generated from field: yorkie.v1.TreeNodeID right_sibling_id = 9;
+   */
+  rightSiblingId?: TreeNodeID;
+
+  constructor(data?: PartialMessage<TreeRestoreSpan>) {
+    super();
+    proto3.util.initPartial(data, this);
+  }
+
+  static readonly runtime: typeof proto3 = proto3;
+  static readonly typeName = "yorkie.v1.TreeRestoreSpan";
+  static readonly fields: FieldList = proto3.util.newFieldList(() => [
+    { no: 1, name: "id", kind: "message", T: TreeNodeID },
+    { no: 2, name: "node_type", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 3, name: "is_text", kind: "scalar", T: 8 /* ScalarType.BOOL */ },
+    { no: 4, name: "length", kind: "scalar", T: 5 /* ScalarType.INT32 */ },
+    { no: 5, name: "value", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 6, name: "attributes", kind: "map", K: 9 /* ScalarType.STRING */, V: {kind: "message", T: NodeAttr} },
+    { no: 7, name: "parent_id", kind: "message", T: TreeNodeID },
+    { no: 8, name: "left_sibling_id", kind: "message", T: TreeNodeID },
+    { no: 9, name: "right_sibling_id", kind: "message", T: TreeNodeID },
+  ]);
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): TreeRestoreSpan {
+    return new TreeRestoreSpan().fromBinary(bytes, options);
+  }
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): TreeRestoreSpan {
+    return new TreeRestoreSpan().fromJson(jsonValue, options);
+  }
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): TreeRestoreSpan {
+    return new TreeRestoreSpan().fromJsonString(jsonString, options);
+  }
+
+  static equals(a: TreeRestoreSpan | PlainMessage<TreeRestoreSpan> | undefined, b: TreeRestoreSpan | PlainMessage<TreeRestoreSpan> | undefined): boolean {
+    return proto3.util.equals(TreeRestoreSpan, a, b);
   }
 }
 
@@ -3586,6 +4226,19 @@ export class RevisionSummary extends Message<RevisionSummary> {
    */
   createdAt?: Timestamp;
 
+  /**
+   * server_seq and epoch locate the revision in the change history. Both are
+   * 0 for revisions created before they were recorded.
+   *
+   * @generated from field: int64 server_seq = 6;
+   */
+  serverSeq = protoInt64.zero;
+
+  /**
+   * @generated from field: int64 epoch = 7;
+   */
+  epoch = protoInt64.zero;
+
   constructor(data?: PartialMessage<RevisionSummary>) {
     super();
     proto3.util.initPartial(data, this);
@@ -3599,6 +4252,8 @@ export class RevisionSummary extends Message<RevisionSummary> {
     { no: 3, name: "description", kind: "scalar", T: 9 /* ScalarType.STRING */ },
     { no: 4, name: "snapshot", kind: "scalar", T: 9 /* ScalarType.STRING */ },
     { no: 5, name: "created_at", kind: "message", T: Timestamp },
+    { no: 6, name: "server_seq", kind: "scalar", T: 3 /* ScalarType.INT64 */ },
+    { no: 7, name: "epoch", kind: "scalar", T: 3 /* ScalarType.INT64 */ },
   ]);
 
   static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): RevisionSummary {
