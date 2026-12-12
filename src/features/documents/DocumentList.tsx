@@ -54,6 +54,8 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
   // page and lastListArgs let a reload after deleting stay on the current page.
   const [page, setPage] = useState(1);
   const lastListArgs = useRef<ListArgs>({ isForward: false });
+  // pageCursors maps a page number to the cursor that first opened it with Next.
+  const pageCursors = useRef(new Map<number, string | undefined>());
 
   const [query, SetQuery] = useState<string>('');
   // searchedQuery is the submitted query whose results are on screen.
@@ -65,6 +67,7 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
   const loadPage = useCallback(
     (args: ListArgs, nextPage: number) => {
       lastListArgs.current = args;
+      if (!args.isForward) pageCursors.current.set(nextPage, args.previousID);
       setPage(nextPage);
       setSelectedDocKeys([]);
       return dispatch(listDocumentsAsync(args));
@@ -131,16 +134,27 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
       dispatch(searchDocumentsAsync({ documentQuery: searchedQuery }));
       return;
     }
-    // Reload the same page. If it emptied out, go back to the first page.
-    const reloaded = await dispatch(listDocumentsAsync(lastListArgs.current));
-    if (
-      listDocumentsAsync.fulfilled.match(reloaded) &&
-      reloaded.payload.data.length === 0 &&
-      lastListArgs.current.previousID
-    ) {
-      loadPage({ isForward: false }, 1);
+    // Reload the same page. A page reached with Prev ends at the next page, so
+    // reloading it as is would pull in rows from the page before it. Reload it
+    // from the cursor that first opened it instead.
+    let args = lastListArgs.current;
+    if (args.isForward && pageCursors.current.has(page)) {
+      args = { isForward: false, previousID: pageCursors.current.get(page) };
+      lastListArgs.current = args;
     }
-  }, [dispatch, selectedDocKeys, searchedQuery, loadPage]);
+    const reloaded = await dispatch(listDocumentsAsync(args));
+    if (!listDocumentsAsync.fulfilled.match(reloaded)) return;
+    // If it emptied out, go back to the first page.
+    if (reloaded.payload.data.length === 0 && args.previousID) {
+      loadPage({ isForward: false }, 1);
+      return;
+    }
+    // If nothing comes before it any more, it is the first page.
+    if (!reloaded.payload.hasPrevious && page !== 1) {
+      lastListArgs.current = { isForward: false };
+      setPage(1);
+    }
+  }, [dispatch, selectedDocKeys, searchedQuery, loadPage, page]);
 
   // Load documents when the component mounts or the current project changes.
   const projectName = currentProject?.name;
@@ -150,6 +164,7 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
     SetQuery('');
     setSearchedQuery(null);
     setDeleteResults(null);
+    pageCursors.current.clear();
     loadPage({ isForward: false }, 1);
   }, [projectName, loadPage]);
 
