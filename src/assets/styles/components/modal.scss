@@ -81,7 +81,8 @@
   &_desc {
     display: block;
     color: var(--gray-900);
-    word-break: break-all;
+    // Long keys still wrap, but ordinary words stay whole.
+    overflow-wrap: anywhere;
   }
 
   &_title {
