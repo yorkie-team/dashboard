@@ -452,6 +452,15 @@ $line: '.btn_line';
       color: var(--blue-dark);
       background-color: var(--blue-alpha-light);
     }
+
+    // Text labels need body contrast; the lighter colors above suit icons only.
+    .text {
+      color: var(--gray-700);
+    }
+
+    &.is_active .text {
+      color: var(--gray-900);
+    }
   }
 
   &_plus {
