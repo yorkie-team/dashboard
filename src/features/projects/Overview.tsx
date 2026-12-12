@@ -35,9 +35,10 @@ import { ActiveDocumentChart } from './charts/ActiveDocumentChart';
 import { ActiveClientChart } from './charts/ActiveClientChart';
 
 // hasNoActivity reports whether the project has no data at all yet, e.g. it
-// was just created or no app has connected to it.
+// was just created or no app has connected to it. Until the server first
+// refreshes the cached counts they are unknown, so it cannot tell yet.
 function hasNoActivity(stats: ProjectStats): boolean {
-  const countsAreEmpty = stats.statsUpdatedAt === 0 || stats.documentsCount + stats.clientsCount === 0;
+  const countsAreEmpty = stats.statsUpdatedAt > 0 && stats.documentsCount + stats.clientsCount === 0;
   const seriesAreEmpty = [
     stats.activeUsersCount,
     stats.activeClientsCount,
