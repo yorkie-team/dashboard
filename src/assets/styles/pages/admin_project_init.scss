@@ -153,6 +153,18 @@
     margin-top: 4px;
     @include mixins-lib.rfonts(14, 22, 400);
     color: var(--gray-700);
+
+    code {
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: var(--gray-100);
+      font-family: 'RobotoMono', monospace;
+      font-size: 0.9em;
+      color: var(--gray-800);
+      overflow-wrap: anywhere;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+    }
   }
 
   // Code: file label and copy button share a header that stays on the block at every width.

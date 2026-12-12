@@ -22,10 +22,21 @@ import type { DocumentSummary } from 'api/types';
 export type VerifyState =
   | { status: 'checking' }
   | { status: 'waiting' }
-  | { status: 'connected'; online: number; hasData: boolean }
+  | { status: 'connected'; attached: number }
   | { status: 'error'; message: string };
 
 export const VERIFY_POLL_INTERVAL = 3000;
+
+// VERIFY_TRANSIENT_RETRIES is how many transient failures in a row the poller
+// rides out, backing off, before it shows an error.
+export const VERIFY_TRANSIENT_RETRIES = 3;
+
+// isTransient tells whether a failure is likely to pass on its own, such as a
+// network blip or a server that is briefly unavailable.
+export function isTransient(error: unknown): boolean {
+  if (!(error instanceof ConnectError)) return true;
+  return error.code === Code.Unavailable || error.code === Code.DeadlineExceeded || error.code === Code.Unknown;
+}
 
 // isNotFound tells whether a GetDocument failure means the document does not
 // exist yet. The admin server answers with the NotFound status code.
@@ -33,22 +44,11 @@ export function isNotFound(error: unknown): boolean {
   return error instanceof ConnectError && error.code === Code.NotFound;
 }
 
-// hasDocumentData tells whether the document root holds any value.
-export function hasDocumentData(root: string): boolean {
-  try {
-    const value: unknown = JSON.parse(root);
-    if (value && typeof value === 'object') return Object.keys(value).length > 0;
-    return value !== null && value !== undefined;
-  } catch {
-    return root.trim() !== '' && root.trim() !== '{}';
-  }
-}
-
-// fromDocument maps a fetched document to the connected state. The online
-// count is one per attached client, which is one per open browser tab.
-// GetDocument does not return presences, so the attached count is the source.
+// fromDocument maps a fetched document to the connected state. GetDocument
+// does not return presences, so the count is the attached clients: one per
+// open tab, plus any that left without detaching until the server drops them.
 export function fromDocument(doc: DocumentSummary): VerifyState {
-  return { status: 'connected', online: doc.attachedClients, hasData: hasDocumentData(doc.root) };
+  return { status: 'connected', attached: doc.attachedClients };
 }
 
 // fromError maps a failed fetch: a missing document means the app has not
@@ -69,7 +69,8 @@ export type VerifyPoller = {
 /**
  * `createVerifyPoller` fetches the document, waits `interval` after each
  * answer, and fetches again. Requests never overlap. It pauses while the page
- * is hidden and halts on an error until `retry`.
+ * is hidden. Transient failures are retried with backoff a few times; after
+ * that, or on any other error, it halts until `retry`.
  */
 export function createVerifyPoller({
   fetch,
@@ -86,6 +87,7 @@ export function createVerifyPoller({
   let stopped = false;
   let halted = false;
   let inFlight = false;
+  let failures = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const clearTimer = () => {
@@ -98,10 +100,19 @@ export function createVerifyPoller({
     if (stopped || halted || inFlight || !isVisible) return;
     inFlight = true;
     fetch()
-      .then(fromDocument, fromError)
-      .then((state) => {
+      .then(
+        (doc) => ({ state: fromDocument(doc), transient: false }),
+        (error: unknown) => ({ state: fromError(error), transient: isTransient(error) }),
+      )
+      .then(({ state, transient }) => {
         inFlight = false;
         if (stopped) return;
+        if (state.status === 'error' && transient && failures < VERIFY_TRANSIENT_RETRIES) {
+          failures += 1;
+          if (isVisible) timer = setTimeout(run, interval * 2 ** failures);
+          return;
+        }
+        failures = 0;
         onState(state);
         if (state.status === 'error') {
           halted = true;
@@ -125,6 +136,7 @@ export function createVerifyPoller({
     retry() {
       if (stopped || !halted) return;
       halted = false;
+      failures = 0;
       onState({ status: 'checking' });
       run();
     },

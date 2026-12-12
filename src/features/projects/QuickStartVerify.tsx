@@ -15,10 +15,8 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { useAppSelector } from 'app/hooks';
 import { getDocument } from 'api';
 import { Button, Icon } from 'components';
-import { selectProjectDetail } from './projectsSlice';
 import { createVerifyPoller, VerifyPoller, VerifyState } from './quickStartVerifyState';
 
 // statusLine is the short line announced to screen readers on each change.
@@ -29,37 +27,30 @@ function statusLine(state: VerifyState, docKey: string): string {
     case 'waiting':
       return 'Waiting for your app to connect…';
     case 'connected':
-      return state.online > 0 ? 'Connected' : 'Not open anywhere right now';
+      return state.attached > 0 ? 'Connected' : 'No app has it open right now';
     case 'error':
       return `Could not check for ${docKey}`;
   }
 }
 
-function onlineSentence(state: Extract<VerifyState, { status: 'connected' }>, docKey: string): string {
-  const people = state.online === 1 ? '1 person is' : `${state.online} people are`;
-  if (state.online === 0) {
+function connectedSentence(attached: number, docKey: string): string {
+  if (attached === 0) {
     return `${docKey} exists, but no app has it open. Open your app again to see it here.`;
   }
-  return state.hasData
-    ? `${people} online now, and ${docKey} has data.`
-    : `${people} online now. Click the button to write the first change.`;
+  const clients = attached === 1 ? '1 client has' : `${attached} clients have`;
+  return `${clients} ${docKey} open. Click the button in one tab and watch the count change in the other.`;
 }
 
 // QuickStartVerify is the last Quick Start step. It watches the project for
 // the Quick Start document and tells the user when their app has connected.
+// QuickStart renders it only once the API client points at `projectName`.
 export function QuickStartVerify({ projectName, docKey }: { projectName: string; docKey: string }) {
-  const { project } = useAppSelector(selectProjectDetail);
   const [state, setState] = useState<VerifyState>({ status: 'checking' });
   const pollerRef = useRef<VerifyPoller | null>(null);
-
-  // Project-scoped calls go to the project the API client points at, which
-  // switches when the project detail loads. Wait for it so the first request
-  // does not ask the previous project.
-  const ready = project?.name === projectName;
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setState({ status: 'checking' });
-    if (!ready) return;
 
     const poller = createVerifyPoller({
       fetch: () => getDocument(docKey),
@@ -76,7 +67,7 @@ export function QuickStartVerify({ projectName, docKey }: { projectName: string;
       poller.stop();
       pollerRef.current = null;
     };
-  }, [projectName, docKey, ready]);
+  }, [projectName, docKey]);
 
   const documentPath = `/projects/${encodeURIComponent(projectName)}/documents/${encodeURIComponent(docKey)}`;
 
@@ -86,7 +77,7 @@ export function QuickStartVerify({ projectName, docKey }: { projectName: string;
       <p className="qs_step_desc">
         Run the app, then open it in two browser tabs. Click the button in one and watch the other.
       </p>
-      <div className="qs_verify_panel" data-status={state.status}>
+      <div className="qs_verify_panel" data-status={state.status} ref={panelRef} tabIndex={-1}>
         <p className="qs_verify_status">
           <span className="qs_verify_dot" aria-hidden="true" />
           <span role="status" aria-live="polite">
@@ -98,7 +89,7 @@ export function QuickStartVerify({ projectName, docKey }: { projectName: string;
         )}
         {state.status === 'connected' && (
           <>
-            <p className="qs_verify_detail">{onlineSentence(state, docKey)}</p>
+            <p className="qs_verify_detail">{connectedSentence(state.attached, docKey)}</p>
             <div className="qs_verify_actions">
               <Button as="link" href={documentPath} outline size="sm">
                 Open {docKey}
@@ -110,7 +101,16 @@ export function QuickStartVerify({ projectName, docKey }: { projectName: string;
         {state.status === 'error' && (
           <div className="qs_verify_actions">
             <p className="qs_verify_detail">{state.message}</p>
-            <Button icon={<Icon type="repeat" />} outline size="sm" onClick={() => pollerRef.current?.retry()}>
+            <Button
+              icon={<Icon type="repeat" />}
+              outline
+              size="sm"
+              onClick={() => {
+                // The button goes away while checking again; keep focus in the panel.
+                panelRef.current?.focus();
+                pollerRef.current?.retry();
+              }}
+            >
               Retry
             </Button>
           </div>

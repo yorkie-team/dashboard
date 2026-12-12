@@ -32,6 +32,8 @@ export type QuickStartCode = {
 export type QuickStartStep = {
   id: string;
   title: string;
+  // description may wrap code, file names and tags in backticks; the page
+  // renders those parts as inline code.
   description: string;
   codes: Array<QuickStartCode>;
 };
@@ -42,6 +44,8 @@ export type QuickStartTrackInfo = {
   // summary says in one line who should pick this track.
   summary: string;
   docsPath: string;
+  // docsLabel names the guide docsPath points to.
+  docsLabel: string;
 };
 
 export type QuickStartContext = {
@@ -56,18 +60,21 @@ export const QUICK_START_TRACKS: Array<QuickStartTrackInfo> = [
     label: 'JavaScript',
     summary: 'For a TypeScript or JavaScript app built with npm, such as Vite',
     docsPath: '/docs/getting-started/with-js-sdk',
+    docsLabel: 'JavaScript guide',
   },
   {
     track: 'react',
     label: 'React',
     summary: 'For a React app, using the useYorkieDoc hook',
     docsPath: '/docs/getting-started/with-react',
+    docsLabel: 'React guide',
   },
   {
     track: 'script',
     label: '<script> tag',
     summary: 'For a quick try with a single HTML file and no build step',
     docsPath: '/docs/getting-started/with-js-sdk',
+    docsLabel: 'JavaScript guide',
   },
 ];
 
@@ -110,20 +117,21 @@ main();`;
       id: 'js-install',
       title: 'Install the SDK',
       description:
-        'Run this in the root folder of your web project, for example one created with npm create vite@latest -- --template vanilla-ts.',
+        'Run this in the root folder of your web project, for example one created with `npm create vite@latest -- --template vanilla-ts`.',
       codes: [{ code: 'npm install @yorkie-js/sdk', language: 'bash', copyLabel: 'Copy install command' }],
     },
     {
       id: 'js-markup',
       title: 'Add the markup',
       description:
-        'Put these two elements inside the <body> of index.html, in place of <div id="app"></div> if it is there.',
+        'Put these two elements inside the `<body>` of `index.html`, in place of `<div id="app"></div>` if it is there.',
       codes: [{ file: 'index.html', code: MARKUP, language: 'markup', copyLabel: 'Copy index.html markup' }],
     },
     {
       id: 'js-connect',
       title: 'Connect to Yorkie',
-      description: 'Replace the contents of src/main.ts with this code, which shares a counter and shows who is here.',
+      description:
+        'Replace the contents of `src/main.ts` with this code, which shares a counter and shows who is here.',
       codes: [{ file: 'src/main.ts', code: main, language: 'typescript', copyLabel: 'Copy src/main.ts' }],
     },
   ];
@@ -162,14 +170,14 @@ export default function App() {
       id: 'react-install',
       title: 'Install the SDK',
       description:
-        'Run this in the root folder of your React project, for example one created with npm create vite@latest -- --template react-ts.',
+        'Run this in the root folder of your React project, for example one created with `npm create vite@latest -- --template react-ts`.',
       codes: [{ code: 'npm install @yorkie-js/react', language: 'bash', copyLabel: 'Copy install command' }],
     },
     {
       id: 'react-connect',
       title: 'Connect to Yorkie',
       description:
-        'Replace the contents of src/App.tsx with this component, which shares a counter and shows who is here.',
+        'Replace the contents of `src/App.tsx` with this component, which shares a counter and shows who is here.',
       codes: [{ file: 'src/App.tsx', code: app, language: 'tsx', copyLabel: 'Copy src/App.tsx' }],
     },
   ];
@@ -220,7 +228,7 @@ function scriptSteps({ rpcAddr, apiKey, sdkVersion }: QuickStartContext): Array<
       id: 'script-page',
       title: 'Create the page',
       description:
-        'Save this as index.html and open it in your browser; it loads the SDK from a CDN, so there is nothing to install.',
+        'Save this as `index.html` and open it in your browser. It loads the SDK from a CDN, so there is nothing to install.',
       codes: [{ file: 'index.html', code: html, language: 'markup', copyLabel: 'Copy index.html' }],
     },
   ];

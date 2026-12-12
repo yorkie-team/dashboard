@@ -17,7 +17,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { DocumentSummary } from 'api/types';
-import { createVerifyPoller, fromDocument, fromError, hasDocumentData, VerifyState } from './quickStartVerifyState';
+import { createVerifyPoller, fromDocument, fromError, isTransient, VerifyState } from './quickStartVerifyState';
 
 function doc(overrides: Partial<DocumentSummary> = {}): DocumentSummary {
   return {
@@ -43,19 +43,14 @@ describe('verify state', () => {
     expect(fromError(new Error('offline'))).toEqual({ status: 'error', message: 'offline' });
   });
 
-  it('counts one person per attached client', () => {
-    expect(fromDocument(doc({ attachedClients: 2 }))).toEqual({ status: 'connected', online: 2, hasData: false });
-    expect(fromDocument(doc({ attachedClients: 1, root: '{"counter":3}' }))).toEqual({
-      status: 'connected',
-      online: 1,
-      hasData: true,
-    });
+  it('counts the attached clients', () => {
+    expect(fromDocument(doc({ attachedClients: 2 }))).toEqual({ status: 'connected', attached: 2 });
   });
 
-  it('tells whether the root has data', () => {
-    expect(hasDocumentData('{}')).toBe(false);
-    expect(hasDocumentData('{"counter":0}')).toBe(true);
-    expect(hasDocumentData('')).toBe(false);
+  it('treats network and availability failures as transient', () => {
+    expect(isTransient(new ConnectError('down', Code.Unavailable))).toBe(true);
+    expect(isTransient(new Error('Failed to fetch'))).toBe(true);
+    expect(isTransient(new ConnectError('denied', Code.PermissionDenied))).toBe(false);
   });
 });
 
@@ -88,7 +83,7 @@ describe('createVerifyPoller', () => {
 
     resolve(doc({ attachedClients: 1 }));
     await vi.advanceTimersByTimeAsync(0);
-    expect(states).toEqual([{ status: 'connected', online: 1, hasData: false }]);
+    expect(states).toEqual([{ status: 'connected', attached: 1 }]);
     await vi.advanceTimersByTimeAsync(2999);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
@@ -119,12 +114,12 @@ describe('createVerifyPoller', () => {
   it('halts on an error until retry', async () => {
     let fail = true;
     const { poller, fetchSpy, states } = setup(() =>
-      fail ? Promise.reject(new ConnectError('down', Code.Unavailable)) : notFound(),
+      fail ? Promise.reject(new ConnectError('broken', Code.Internal)) : notFound(),
     );
     poller.start();
     await vi.advanceTimersByTimeAsync(30000);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(states).toEqual([{ status: 'error', message: 'down' }]);
+    expect(states).toEqual([{ status: 'error', message: 'broken' }]);
 
     // Becoming visible again does not restart a halted poller.
     poller.setVisible(false);
@@ -137,6 +132,33 @@ describe('createVerifyPoller', () => {
     expect(states.slice(1)).toEqual([{ status: 'checking' }, { status: 'waiting' }]);
     await vi.advanceTimersByTimeAsync(3000);
     expect(fetchSpy).toHaveBeenCalledTimes(3);
+    poller.stop();
+  });
+
+  it('rides out transient failures with backoff before showing an error', async () => {
+    let failures = 2;
+    const { poller, fetchSpy, states } = setup(() =>
+      failures-- > 0 ? Promise.reject(new ConnectError('down', Code.Unavailable)) : notFound(),
+    );
+    poller.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(states).toEqual([]);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(12000);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(states).toEqual([{ status: 'waiting' }]);
+    poller.stop();
+  });
+
+  it('shows the error once transient failures keep coming', async () => {
+    const { poller, fetchSpy, states } = setup(() => Promise.reject(new ConnectError('down', Code.Unavailable)));
+    poller.start();
+    await vi.advanceTimersByTimeAsync(6000 + 12000 + 24000);
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    expect(states).toEqual([{ status: 'error', message: 'down' }]);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
     poller.stop();
   });
 

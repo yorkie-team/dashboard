@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { ReactNode, useCallback, useMemo, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import classNames from 'classnames';
 import { useAppSelector } from 'app/hooks';
-import { selectProjectDetail } from './projectsSlice';
+import { selectCurrentProject, selectProjectDetail } from './projectsSlice';
 import { Icon, CodeBlock, CopyButton, Button } from 'components';
 import {
   QUICK_START_DOC_KEY,
@@ -172,8 +172,23 @@ function QuickStartCodeBlock({ code, label, ready }: { code: QuickStartCode; lab
   );
 }
 
+// renderInlineCode shows the backtick-wrapped parts of a step description,
+// such as commands and file names, as inline code.
+function renderInlineCode(text: string): ReactNode {
+  return text.split('`').map((part, index) => (index % 2 === 1 ? <code key={index}>{part}</code> : part));
+}
+
 export function QuickStart() {
-  const { project } = useAppSelector(selectProjectDetail);
+  const { projectName } = useParams();
+  const { project: detailProject } = useAppSelector(selectProjectDetail);
+  const { project: currentProject } = useAppSelector(selectCurrentProject);
+  // Show the project's key and watch its document only once the URL, the
+  // loaded detail and the API client's project agree. While switching
+  // projects, the detail still holds the previous project for a moment.
+  const project =
+    detailProject && detailProject.name === projectName && currentProject?.name === projectName
+      ? detailProject
+      : undefined;
   const [track, setTrack] = useState<QuickStartTrack>(loadTrack);
   const trackInfo = QUICK_START_TRACKS.find((info) => info.track === track) ?? QUICK_START_TRACKS[0];
 
@@ -216,7 +231,7 @@ export function QuickStart() {
               </span>
               <div className="qs_step_body">
                 <h4 className="qs_step_title">{step.title}</h4>
-                {step.description && <p className="qs_step_desc">{step.description}</p>}
+                {step.description && <p className="qs_step_desc">{renderInlineCode(step.description)}</p>}
                 {step.codes.map((code, codeIndex) => (
                   <QuickStartCodeBlock key={`${step.id}-${codeIndex}`} code={code} label={step.title} ready={loaded} />
                 ))}
@@ -250,7 +265,7 @@ export function QuickStart() {
               target="_blank"
               rel="noreferrer"
             >
-              {trackInfo.label} guide
+              {trackInfo.docsLabel}
             </a>
           </li>
           <li>
