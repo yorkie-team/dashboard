@@ -49,6 +49,11 @@ export interface ProjectsState {
   current: {
     project: Project | null;
     status: 'idle' | 'loading' | 'failed';
+    // requestedName is the project name of the latest request, so a failure (and a late
+    // response) can be tied to the URL that asked for it.
+    requestedName: string | null;
+    // errorCode is the RPC status code of a failed request, or null for a non-RPC error.
+    errorCode: number | null;
   };
   create: {
     status: 'idle' | 'loading' | 'failed';
@@ -108,6 +113,8 @@ const initialState: ProjectsState = {
   current: {
     project: null,
     status: 'idle',
+    requestedName: null,
+    errorCode: null,
   },
   create: {
     status: 'idle',
@@ -138,6 +145,15 @@ export const getProjectAsync = createAppThunk<Project, string>(
   async (name): Promise<Project> => {
     const project = await getProject(name);
     return project;
+  },
+  {
+    // Several components ask for the project on mount; one request at a time is enough.
+    condition: (name, { getState }) => {
+      const { detail, current } = (getState() as RootState).projects;
+      if (detail.status === 'loading') return false;
+      // setCurrentProjectAsync fills the detail too.
+      return !(current.status === 'loading' && current.requestedName === name);
+    },
   },
 );
 
@@ -175,6 +191,12 @@ export const setCurrentProjectAsync = createAppThunk<Project, string>(
     interceptor.setProject(project.name, project.secretKey);
 
     return project;
+  },
+  {
+    condition: (name, { getState }) => {
+      const { current } = (getState() as RootState).projects;
+      return !(current.status === 'loading' && current.requestedName === name);
+    },
   },
 );
 
@@ -400,19 +422,40 @@ export const projectsSlice = createSlice({
         return;
       }
     });
-    builder.addCase(setCurrentProjectAsync.pending, (state) => {
+    builder.addCase(setCurrentProjectAsync.pending, (state, action) => {
       state.current.status = 'loading';
+      state.current.requestedName = action.meta.arg;
+      state.current.errorCode = null;
     });
     builder.addCase(setCurrentProjectAsync.fulfilled, (state, action) => {
+      // A response for a project the user already left must not replace the newer one.
+      if (action.meta.arg !== state.current.requestedName) return;
       state.current.status = 'idle';
       state.current.project = action.payload;
+      // The same response is the project detail, so pages need not fetch it again.
+      state.detail.project = action.payload;
+      state.detail.status = 'idle';
     });
-    builder.addCase(setCurrentProjectAsync.rejected, (state) => {
+    builder.addCase(setCurrentProjectAsync.rejected, (state, action) => {
+      const error = action.payload?.error;
+      const statusCode = error instanceof RPCError ? Number(error.code) : null;
+      if (statusCode === RPCStatusCode.UNAUTHENTICATED) {
+        // The global handler signs the user out.
+        state.current.status = 'failed';
+        return;
+      }
+      // ProjectPageTemplate shows the failure in place of the project pages.
+      action.meta.isHandledError = true;
+      if (action.meta.arg !== state.current.requestedName) return;
       state.current.status = 'failed';
+      state.current.project = null;
+      state.current.errorCode = statusCode;
     });
     builder.addCase(clearCurrentProject.fulfilled, (state) => {
       state.current.project = null;
       state.current.status = 'idle';
+      state.current.requestedName = null;
+      state.current.errorCode = null;
     });
   },
 });

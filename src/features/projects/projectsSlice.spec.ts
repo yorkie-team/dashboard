@@ -16,7 +16,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { FieldViolation, RPCError, RPCStatusCode } from 'api/types';
-import projectsReducer, { updateProjectAsync } from './projectsSlice';
+import { Project } from 'api';
+import projectsReducer, { updateProjectAsync, setCurrentProjectAsync } from './projectsSlice';
 
 const rejectUpdate = (code: RPCStatusCode, details: Array<FieldViolation> = []) => {
   const error = new RPCError(String(code), 'rejected', details);
@@ -55,5 +56,54 @@ describe('updateProjectAsync.rejected', () => {
 
     expect(result.error).toEqual({ target: 'name', message: 'The project name is already in use.' });
     expect(result.isHandledError).toBe(true);
+  });
+});
+
+describe('setCurrentProjectAsync', () => {
+  const project = { id: 'id-b', name: 'b' } as Project;
+  const pending = (name: string) => setCurrentProjectAsync.pending('req', name);
+  const reject = (name: string, code: RPCStatusCode) =>
+    setCurrentProjectAsync.rejected(
+      null,
+      'req',
+      name,
+      { error: new RPCError(String(code), 'x') },
+      { isHandledError: false },
+    );
+
+  it('fills the project detail from the same response', () => {
+    let state = projectsReducer(undefined, pending('b'));
+    state = projectsReducer(state, setCurrentProjectAsync.fulfilled(project, 'req', 'b'));
+
+    expect(state.current.project).toEqual(project);
+    expect(state.detail.project).toEqual(project);
+  });
+
+  it('records a missing project for the page and keeps it out of the global modal', () => {
+    const action = reject('nope', RPCStatusCode.NOT_FOUND);
+    const state = projectsReducer(projectsReducer(undefined, pending('nope')), action);
+
+    expect(state.current).toMatchObject({
+      status: 'failed',
+      requestedName: 'nope',
+      errorCode: RPCStatusCode.NOT_FOUND,
+    });
+    expect(action.meta.isHandledError).toBe(true);
+  });
+
+  it('leaves an expired session to the global handler', () => {
+    const action = reject('b', RPCStatusCode.UNAUTHENTICATED);
+    projectsReducer(projectsReducer(undefined, pending('b')), action);
+
+    expect(action.meta.isHandledError).toBe(false);
+  });
+
+  it('ignores a late response for a project the user already left', () => {
+    let state = projectsReducer(undefined, pending('a'));
+    state = projectsReducer(state, pending('b'));
+    state = projectsReducer(state, setCurrentProjectAsync.fulfilled({ id: 'id-a', name: 'a' } as Project, 'req', 'a'));
+
+    expect(state.current.project).toBeNull();
+    expect(state.current.status).toBe('loading');
   });
 });

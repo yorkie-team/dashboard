@@ -14,51 +14,11 @@
  * limitations under the License.
  */
 
-import { useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-import { useAppDispatch, useAppSelector } from 'app/hooks';
-import { getProjectAsync, setCurrentProjectAsync, selectCurrentProject, selectProjectDetail } from './projectsSlice';
 import { Icon, TabList } from 'components';
 
 export function ProjectTabList() {
-  let { projectName } = useParams();
-  const dispatch = useAppDispatch();
-  const currentProject = useAppSelector(selectCurrentProject);
-  const projectDetail = useAppSelector(selectProjectDetail);
-
-  useEffect(() => {
-    if (!projectName) {
-      return;
-    }
-
-    // Only set current project if it's different from the current one and not loading
-    if (currentProject.project?.name !== projectName && currentProject.status === 'idle') {
-      dispatch(setCurrentProjectAsync(projectName)).then(() => {
-        // Only get project details if we don't have them and not loading
-        if (projectDetail.project?.name !== projectName && projectDetail.status === 'idle') {
-          dispatch(getProjectAsync(projectName));
-        }
-      });
-    } else if (
-      projectDetail.project?.name !== projectName &&
-      projectDetail.project?.id !== currentProject.project?.id &&
-      projectDetail.status === 'idle'
-    ) {
-      // If current project is already set, just get details if needed.
-      // Skip when the detail is the same project under a new name: it was just renamed, and
-      // fetching by the old name in the URL would fail before Settings navigates to the new one.
-      dispatch(getProjectAsync(projectName));
-    }
-  }, [
-    dispatch,
-    projectName,
-    currentProject.project?.id,
-    currentProject.project?.name,
-    currentProject.status,
-    projectDetail.project?.id,
-    projectDetail.project?.name,
-    projectDetail.status,
-  ]);
+  const { projectName } = useParams();
 
   return (
     <TabList>
