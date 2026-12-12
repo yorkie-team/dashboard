@@ -58,6 +58,9 @@ export interface DocumentsState {
     totalCount: number;
     selectedRevision: RevisionSummary | null;
     status: 'idle' | 'loading' | 'failed';
+    // requestId is the latest revision request. Results of older ones are dropped,
+    // so stepping quickly never leaves an earlier revision on screen.
+    requestId: string | null;
     hasMore: boolean;
     isLoadingMore: boolean;
     offset: number;
@@ -132,6 +135,7 @@ const initialState: DocumentsState = {
     totalCount: 0,
     selectedRevision: null,
     status: 'idle',
+    requestId: null,
     hasMore: true,
     isLoadingMore: false,
     offset: 0,
@@ -484,14 +488,17 @@ export const documentSlice = createSlice({
         action.meta.isHandledError = true;
       }
     });
-    builder.addCase(getRevisionAsync.pending, (state) => {
+    builder.addCase(getRevisionAsync.pending, (state, action) => {
       state.revisions.status = 'loading';
+      state.revisions.requestId = action.meta.requestId;
     });
     builder.addCase(getRevisionAsync.fulfilled, (state, action) => {
+      if (state.revisions.requestId !== action.meta.requestId) return;
       state.revisions.status = 'idle';
       state.revisions.selectedRevision = action.payload;
     });
-    builder.addCase(getRevisionAsync.rejected, (state) => {
+    builder.addCase(getRevisionAsync.rejected, (state, action) => {
+      if (state.revisions.requestId !== action.meta.requestId) return;
       state.revisions.status = 'failed';
     });
   },
