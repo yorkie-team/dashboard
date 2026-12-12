@@ -138,6 +138,10 @@ export const listProjectsAsync = createAppThunk<Array<Project>, void>(
     const projects = await listProjects();
     return projects;
   },
+  {
+    // Both project switchers and the project list ask on mount; one request is enough.
+    condition: (_, { getState }) => (getState() as RootState).projects.list.status !== 'loading',
+  },
 );
 
 export const getProjectAsync = createAppThunk<Project, string>(
