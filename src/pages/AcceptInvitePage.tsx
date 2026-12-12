@@ -18,7 +18,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from 'app/hooks';
 import { acceptInviteAsync, resetAcceptInviteStatus, selectAcceptInviteStatus } from 'features/members/membersSlice';
-import { listProjects } from 'api';
+import { listProjectsAsync, resetProjectsInitialized } from 'features/projects/projectsSlice';
 import { Button } from 'components';
 import { PageTemplate } from './PageTemplate';
 
@@ -42,7 +42,8 @@ export function AcceptInvitePage() {
   }, [dispatch, token]);
 
   // The accepted membership names the project only by its ID. The projects of
-  // the user, which now include it, give its name to show and to link to.
+  // the user, which now include it, give its name to show and to link to. The
+  // same list refreshes the project switchers, which may hold an older one.
   const member = status.member;
   const [project, setProject] = useState<{ status: 'loading' | 'done'; name: string | null }>({
     status: 'loading',
@@ -52,7 +53,10 @@ export function AcceptInvitePage() {
     if (!member) return;
     let cancelled = false;
     setProject({ status: 'loading', name: null });
-    listProjects()
+    // Resetting first lets the refresh run even if a list request is already in flight.
+    dispatch(resetProjectsInitialized());
+    dispatch(listProjectsAsync())
+      .unwrap()
       .then((projects) => projects.find((p) => p.id === member.projectId)?.name ?? null)
       .catch(() => null)
       .then((name) => {
@@ -61,7 +65,7 @@ export function AcceptInvitePage() {
     return () => {
       cancelled = true;
     };
-  }, [member]);
+  }, [dispatch, member]);
 
   return (
     <PageTemplate className="invite_accept_page">
