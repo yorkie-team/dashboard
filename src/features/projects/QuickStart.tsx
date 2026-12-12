@@ -14,184 +14,282 @@
  * limitations under the License.
  */
 
-import { useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import classNames from 'classnames';
 import { useAppSelector } from 'app/hooks';
 import { selectProjectDetail } from './projectsSlice';
 import { Icon, CodeBlock, CopyButton, Button } from 'components';
+import {
+  QUICK_START_DOC_KEY,
+  QUICK_START_TRACKS,
+  getQuickStartSteps,
+  type QuickStartCode,
+  type QuickStartTrack,
+} from './quickStartSnippets';
+import { QuickStartVerify } from './QuickStartVerify';
 
-type Snippet = 'npm' | 'cdn';
+const TRACK_STORAGE_KEY = 'quickstart.track';
+const PANEL_ID = 'quickstart-panel';
 
-export function QuickStart() {
-  const { project } = useAppSelector(selectProjectDetail);
-  const [snippetType, setSnippetType] = useState<Snippet>('npm');
-  const snippet = {
-    npm: `import yorkie from '@yorkie-js/sdk';
-
-async function main() {
-  const client = new yorkie.Client({
-    rpcAddr: '${import.meta.env.VITE_API_ADDR}',
-    apiKey: '${project?.publicKey}',
-  });
-  await client.activate();
-
-  const doc = new yorkie.Document('my-first-document');
-  doc.subscribe('presence', (event) => {
-    const peers = doc.getPresences();
-    // Add element to HTML as shown below:
-    // <div>There are currently <span id='peersCount'></span> peers!</div>
-    document.getElementById('peersCount').innerHTML = peers.length;
-  })
-  await client.attach(doc);
+function tabId(track: QuickStartTrack) {
+  return `quickstart-tab-${track}`;
 }
-main();`,
-    cdn: `<div>There are currently <span id='peersCount'></span> peers!</div>
 
-<!-- include yorkie js -->
-<script src="https://cdn.jsdelivr.net/npm/@yorkie-js/sdk@${import.meta.env.VITE_JS_SDK_VERSION}/dist/yorkie-js-sdk.js"></script>
-<script>
-  async function main() {
-    const client = new yorkie.Client({
-      rpcAddr: '${import.meta.env.VITE_API_ADDR}',
-      apiKey: '${project?.publicKey}',
-    });
-    await client.activate();
+function isTrack(value: string | null): value is QuickStartTrack {
+  return QUICK_START_TRACKS.some((info) => info.track === value);
+}
 
-    const doc = new yorkie.Document('my-first-document');
-    doc.subscribe('presence', (event) => {
-      const peers = doc.getPresences();
-      document.getElementById('peersCount').innerHTML = peers.length;
-    })
-    await client.attach(doc);
+function loadTrack(): QuickStartTrack {
+  try {
+    const stored = window.localStorage.getItem(TRACK_STORAGE_KEY);
+    if (isTrack(stored)) return stored;
+  } catch {
+    // Storage can be unavailable (private mode, blocked cookies); fall back to the first track.
   }
-  main();
-</script>`,
+  return QUICK_START_TRACKS[0].track;
+}
+
+function saveTrack(track: QuickStartTrack) {
+  try {
+    window.localStorage.setItem(TRACK_STORAGE_KEY, track);
+  } catch {
+    // Not remembering the track is fine.
+  }
+}
+
+/**
+ * `TrackTabs` is the track switcher: an ARIA tablist with a roving tabindex.
+ * Arrow keys, Home and End move focus and select the track at once.
+ */
+function TrackTabs({ track, onChange }: { track: QuickStartTrack; onChange: (track: QuickStartTrack) => void }) {
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const last = QUICK_START_TRACKS.length - 1;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowRight':
+        next = index === last ? 0 : index + 1;
+        break;
+      case 'ArrowLeft':
+        next = index === 0 ? last : index - 1;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = last;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    onChange(QUICK_START_TRACKS[next].track);
+    tabRefs.current[next]?.focus();
   };
 
   return (
+    <div className="codeblock_navigator" role="tablist" aria-label="Choose how you build your app">
+      {QUICK_START_TRACKS.map((info, index) => {
+        const selected = info.track === track;
+        return (
+          <button
+            key={info.track}
+            ref={(el) => {
+              tabRefs.current[index] = el;
+            }}
+            type="button"
+            role="tab"
+            id={tabId(info.track)}
+            aria-selected={selected}
+            aria-controls={PANEL_ID}
+            tabIndex={selected ? 0 : -1}
+            className={classNames('item', { is_active: selected })}
+            onClick={() => onChange(info.track)}
+            onKeyDown={(event) => onKeyDown(event, index)}
+          >
+            {info.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * `QuickStartCodeBlock` shows one snippet with the file it belongs in and a
+ * copy button attached to its header. Until `ready` it shows a skeleton and
+ * disables copying, so a snippet without the project's key is never copied.
+ */
+function QuickStartCodeBlock({ code, label, ready }: { code: QuickStartCode; label: string; ready: boolean }) {
+  const isBash = code.language === 'bash';
+  const regionLabel = `${code.file ?? label} code`;
+
+  return (
+    <div className={classNames('qs_code', { is_bash: isBash })}>
+      <CopyButton value={ready ? code.code : ''} timeout={1500}>
+        {({ copied, copy, error }) => (
+          <>
+            <div className="qs_code_head">
+              <span className="qs_code_file">{code.file ?? (isBash ? 'Terminal' : '')}</span>
+              <div className="qs_code_actions">
+                {copied && !error && (
+                  <span className="qs_code_status" aria-hidden="true">
+                    <Icon type="check" />
+                    Copied
+                  </span>
+                )}
+                <Button
+                  icon={<Icon type="copy" />}
+                  outline
+                  onClick={copy}
+                  disabled={!ready}
+                  aria-label={code.copyLabel}
+                />
+              </div>
+            </div>
+            {ready ? (
+              <div className="codeblock" tabIndex={0} role="region" aria-label={regionLabel}>
+                <CodeBlock.Code code={code.code} language={code.language} withLineNumbers={!isBash} />
+              </div>
+            ) : (
+              <div className="codeblock qs_code_skeleton" aria-hidden="true">
+                <span className="skeleton_bar" />
+                <span className="skeleton_bar is_short" />
+                <span className="skeleton_bar" />
+              </div>
+            )}
+            {error && (
+              <p className="qs_code_error" aria-hidden="true">
+                Copy failed. Select the code and copy it manually.
+              </p>
+            )}
+          </>
+        )}
+      </CopyButton>
+    </div>
+  );
+}
+
+export function QuickStart() {
+  const { project } = useAppSelector(selectProjectDetail);
+  const [track, setTrack] = useState<QuickStartTrack>(loadTrack);
+  const trackInfo = QUICK_START_TRACKS.find((info) => info.track === track) ?? QUICK_START_TRACKS[0];
+
+  const changeTrack = useCallback((next: QuickStartTrack) => {
+    setTrack(next);
+    saveTrack(next);
+  }, []);
+
+  // Until the project loads there is no API key: the steps still render, but
+  // their code stays a skeleton so `undefined` is never shown or copied.
+  const apiKey = project?.publicKey;
+  const steps = useMemo(
+    () =>
+      getQuickStartSteps(track, {
+        rpcAddr: import.meta.env.VITE_API_ADDR,
+        apiKey: apiKey ?? '',
+        sdkVersion: import.meta.env.VITE_JS_SDK_VERSION,
+      }),
+    [track, apiKey],
+  );
+  const loaded = apiKey !== undefined;
+  const serviceURL = import.meta.env.VITE_SERVICE_URL;
+
+  return (
     <div className="init_area">
-      <div className="init_box">
-        <div className="title_box ">
-          <Icon type="route" />
-          <strong className="title">Use Yorkie SDK in your App</strong>
-        </div>
+      <div className="qs_intro">
+        <h3 className="qs_title">Add Yorkie to your app</h3>
+        <p className="qs_lead">Follow these steps to build a counter that stays in sync across browser tabs.</p>
       </div>
-      <div className="codeblock_navigator">
-        <button
-          className={classNames('item', {
-            is_active: snippetType === 'npm',
-          })}
-          onClick={() => setSnippetType('npm')}
-        >
-          Use npm
-        </button>
-        <button
-          className={classNames('item', {
-            is_active: snippetType === 'cdn',
-          })}
-          onClick={() => setSnippetType('cdn')}
-        >
-          Use a &lt;script&gt; tag
-        </button>
+
+      <TrackTabs track={track} onChange={changeTrack} />
+
+      <div className="qs_panel" role="tabpanel" id={PANEL_ID} aria-labelledby={tabId(track)}>
+        {trackInfo.summary && <p className="qs_summary">{trackInfo.summary}</p>}
+        <ol className="qs_steps">
+          {steps.map((step, index) => (
+            <li key={step.id} className="qs_step">
+              <span className="qs_step_num" aria-hidden="true">
+                {index + 1}
+              </span>
+              <div className="qs_step_body">
+                <h4 className="qs_step_title">{step.title}</h4>
+                {step.description && <p className="qs_step_desc">{step.description}</p>}
+                {step.codes.map((code, codeIndex) => (
+                  <QuickStartCodeBlock key={`${step.id}-${codeIndex}`} code={code} label={step.title} ready={loaded} />
+                ))}
+              </div>
+            </li>
+          ))}
+          <li className="qs_step">
+            <span className="qs_step_num" aria-hidden="true">
+              {steps.length + 1}
+            </span>
+            <div className="qs_step_body">
+              {project ? (
+                <QuickStartVerify projectName={project.name} docKey={QUICK_START_DOC_KEY} />
+              ) : (
+                <div className="qs_code_skeleton is_plain" aria-hidden="true">
+                  <span className="skeleton_bar is_short" />
+                </div>
+              )}
+            </div>
+          </li>
+        </ol>
       </div>
-      {snippetType === 'npm' && (
-        <div className="init_content">
-          <div className="init_box">
-            <div className="title_box title_box_s">
-              <strong className="title">Use npm</strong>
-            </div>
-            <p className="title_desc">Your project is now ready to use with its own APIs.</p>
-          </div>
-          <div className="codeblock_box">
-            <div className="codeblock">
-              <CodeBlock.Code code="$ npm install @yorkie-js/sdk" language="bash" />
-            </div>
-            <div className="btn_area">
-              <CopyButton value="npm install @yorkie-js/sdk" timeout={1000}>
-                {({ copied, copy }) => (
-                  <>
-                    <Button icon={<Icon type="copy" />} outline onClick={copy} aria-label="Copy install command" />
-                    {copied && (
-                      <div className="toast_box shadow_l">
-                        <Icon type="check" />
-                        Copied
-                      </div>
-                    )}
-                  </>
-                )}
-              </CopyButton>
-            </div>
-          </div>
-          <div className="init_box">
-            <p className="title_desc">Then, import yorkie and begin using the SDKs.</p>
-          </div>
-          <div className="codeblock_box">
-            <div className="codeblock">
-              <CodeBlock.Code code={snippet.npm} language="javascript" withLineNumbers />
-            </div>
-            <div className="btn_area">
-              <CopyButton value={snippet.npm} timeout={1000}>
-                {({ copied, copy }) => (
-                  <>
-                    <Button icon={<Icon type="copy" />} outline onClick={copy} aria-label="Copy npm snippet" />
-                    {copied && (
-                      <div className="toast_box shadow_l">
-                        <Icon type="check" />
-                        Copied
-                      </div>
-                    )}
-                  </>
-                )}
-              </CopyButton>
-            </div>
-          </div>
-        </div>
-      )}
-      {snippetType === 'cdn' && (
-        <div className="init_content">
-          <div className="init_box">
-            <div className="title_box title_box_s">
-              <strong className="title">Use a &lt;script&gt; tag</strong>
-            </div>
-            <p className="title_desc">Copy and paste the following script into the bottom of your &lt;body&gt; tag.</p>
-          </div>
-          <div className="codeblock_box">
-            <div className="codeblock">
-              <CodeBlock.Code code={snippet.cdn} language="markup" withLineNumbers />
-            </div>
-            <div className="btn_area">
-              <CopyButton value={snippet.cdn} timeout={1000}>
-                {({ copied, copy }) => (
-                  <>
-                    <Button icon={<Icon type="copy" />} outline onClick={copy} aria-label="Copy CDN snippet" />
-                    {copied && (
-                      <div className="toast_box shadow_l">
-                        <Icon type="check" />
-                        Copied
-                      </div>
-                    )}
-                  </>
-                )}
-              </CopyButton>
-            </div>
-          </div>
-        </div>
-      )}
-      {project && (
-        <div className="init_content init_next">
-          <div className="init_box">
-            <div className="title_box title_box_s">
-              <h3 className="title">Check your document</h3>
-            </div>
-            <p className="title_desc">
-              Run your app, then open my-first-document in Documents to see its contents and connected clients.
-            </p>
-          </div>
-          <Button as="link" href={`/projects/${project.name}/documents/my-first-document`} outline>
-            Open my-first-document
-          </Button>
-        </div>
-      )}
+
+      <div className="qs_next">
+        <h4 className="qs_next_title">Next steps</h4>
+        <ul className="qs_next_list">
+          <li>
+            <a
+              href={`${serviceURL}${trackInfo.docsPath}`}
+              className="page_link icon_link"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {trackInfo.label} guide
+            </a>
+          </li>
+          <li>
+            <a
+              href={`${serviceURL}/docs/getting-started/with-android-sdk`}
+              className="page_link icon_link"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Android guide
+            </a>
+          </li>
+          <li>
+            <a
+              href={`${serviceURL}/docs/getting-started/with-ios-sdk`}
+              className="page_link icon_link"
+              target="_blank"
+              rel="noreferrer"
+            >
+              iOS guide
+            </a>
+          </li>
+          <li>
+            <a href={`${serviceURL}/examples`} className="page_link icon_link" target="_blank" rel="noreferrer">
+              Examples
+            </a>
+          </li>
+          {project && (
+            <li>
+              <Link to={`/projects/${encodeURIComponent(project.name)}/apikeys`} className="page_link">
+                API keys
+              </Link>
+            </li>
+          )}
+        </ul>
+        <p className="qs_next_note">
+          The key in these snippets is this project&apos;s public key. It is safe to ship in client code.
+        </p>
+      </div>
     </div>
   );
 }
