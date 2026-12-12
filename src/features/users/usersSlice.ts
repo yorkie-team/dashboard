@@ -196,6 +196,10 @@ export const usersSlice = createSlice({
     setIsAuthenticated: (state, action: PayloadAction<boolean>) => {
       state.isAuthenticated = action.payload;
     },
+    resetDeleteAccountState: (state) => {
+      state.deleteAccount.status = 'idle';
+      state.deleteAccount.error = null;
+    },
     resetSignupState: (state) => {
       state.signup.isSuccess = false;
       state.signup.status = 'idle';
@@ -335,6 +339,7 @@ export const usersSlice = createSlice({
     });
     builder.addCase(changePassword.pending, (state) => {
       state.changePassword.status = 'loading';
+      state.changePassword.error = null;
     });
     builder.addCase(changePassword.rejected, (state, action) => {
       state.changePassword.status = 'failed';
@@ -379,7 +384,7 @@ export const usersSlice = createSlice({
       const statusCode = Number(error.code);
       if (statusCode === RPCStatusCode.NOT_FOUND || statusCode === RPCStatusCode.UNAUTHENTICATED) {
         state.deleteAccount.error = {
-          message: 'Please verify your account information and try again.',
+          message: 'Incorrect password.',
         };
         action.meta.isHandledError = true;
         return;
@@ -397,6 +402,7 @@ export const usersSlice = createSlice({
 
 export const {
   setIsAuthenticated,
+  resetDeleteAccountState,
   resetSignupState,
   toggleUseSystemTheme,
   toggleUseDarkTheme,
