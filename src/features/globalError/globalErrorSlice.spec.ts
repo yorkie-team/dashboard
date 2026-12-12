@@ -80,6 +80,32 @@ describe('globalErrorSlice', () => {
     expect(state.title).toBe('No access to this project');
   });
 
+  it('does not blame the user when the member to change is already gone', () => {
+    const state = reducer(
+      initial,
+      setGlobalError({
+        statusCode: RPCStatusCode.NOT_FOUND,
+        errorMessage: '[not_found] find project member: project member not found',
+        errorCode: 'ErrMemberNotFound',
+        actionType: 'members/removeMember',
+      }),
+    );
+    expect(state.title).toBe("Couldn't remove the member");
+    expect(state.message).toBe('It may have been deleted or renamed. Reload the page to see the current state.');
+  });
+
+  it('titles a failed invite link', () => {
+    const state = reducer(
+      initial,
+      setGlobalError({
+        statusCode: RPCStatusCode.PERMISSION_DENIED,
+        errorMessage: 'x',
+        actionType: 'members/createInvite',
+      }),
+    );
+    expect(state.title).toBe("Couldn't create the invite link");
+  });
+
   it('offers a reload only when the server is unreachable or slow', () => {
     const unavailable = reducer(initial, setGlobalError({ statusCode: RPCStatusCode.UNAVAILABLE, errorMessage: 'x' }));
     expect(unavailable.action).toBe('reload');

@@ -52,10 +52,10 @@ const ACTION_TITLES: Record<string, string> = {
   'channels/listChannels': "Couldn't load channels",
   'channels/getChannel': "Couldn't load the channel",
   'schemas/getSchemas': "Couldn't load schemas",
-  'schemas/listSchemas': "Couldn't load schemas",
   'schemas/createSchema': "Couldn't save the schema",
   'schemas/removeSchema': "Couldn't delete the schema version",
   'members/listMembers': "Couldn't load members",
+  'members/createInvite': "Couldn't create the invite link",
   'members/removeMember': "Couldn't remove the member",
   'members/updateMemberRole': "Couldn't change the member's role",
   'members/acceptInvite': "Couldn't accept the invite",
@@ -118,6 +118,9 @@ const CODE_COPY: Partial<Record<RPCStatusCode, { title: string; message: string;
   },
 };
 
+// Actions on another member, where ErrMemberNotFound means that member, not the user.
+const MEMBER_TARGET_ACTIONS = new Set(['members/removeMember', 'members/updateMemberRole']);
+
 const UNEXPECTED: ErrorCopy = {
   title: 'Something went wrong',
   message: 'The request failed unexpectedly. Try again, and include the details below if you report it.',
@@ -132,8 +135,10 @@ const UNEXPECTED: ErrorCopy = {
 export function describeError({ statusCode, errorMessage, errorCode, actionType }: ErrorInput): ErrorCopy {
   const actionTitle = actionType ? ACTION_TITLES[actionType] : undefined;
 
-  // Known server errors whose status code alone does not say enough.
-  if (errorCode === 'ErrMemberNotFound') {
+  // Known server errors whose status code alone does not say enough. Removing a member or
+  // changing a role fails with the same code when that member is already gone, which is not
+  // about the user's own access.
+  if (errorCode === 'ErrMemberNotFound' && !MEMBER_TARGET_ACTIONS.has(actionType ?? '')) {
     return {
       title: 'No access to this project',
       message: 'You are not a member of this project. Ask a project owner to invite you.',
