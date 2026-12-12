@@ -24,8 +24,15 @@ import { Account } from 'features/users/Account';
 
 export function SettingsPage() {
   const navigate = useNavigate();
+  // Go back to the previous page of the app. Opened in a new tab or from a
+  // link, there is none, and going back would leave the app.
   const handleCloseBtn = useCallback(() => {
-    navigate(-1);
+    const historyIndex = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (historyIndex > 0) {
+      navigate(-1);
+      return;
+    }
+    navigate('/projects');
   }, [navigate]);
 
   return (
