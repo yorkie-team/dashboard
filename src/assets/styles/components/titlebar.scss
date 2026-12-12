@@ -156,6 +156,11 @@
         @include mixins-lib.rfonts(24, 32, 600);
       }
 
+      // Line the project filter up with the project names.
+      &_filter {
+        padding: variables.$spacing_8 variables.$spacing_24 0;
+      }
+
       .icon {
         width: 32px;
         height: 32px;

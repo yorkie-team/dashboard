@@ -14,26 +14,27 @@
  * limitations under the License.
  */
 
-import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useParams, useLocation, Link } from 'react-router-dom';
 
 import { useAppDispatch, useAppSelector } from 'app/hooks';
 import { Project } from 'api/types';
 import { Popover, Dropdown, Icon, Breadcrumb } from 'components';
-import {
-  selectProjectList,
-  listProjectsAsync,
-  setCurrentProjectAsync,
-  resetProjectsInitialized,
-} from './projectsSlice';
+import { selectProjectList, listProjectsAsync } from './projectsSlice';
 import { selectUsers } from 'features/users/usersSlice';
+import { projectPath } from './projectPath';
+
+// Show a filter when the list no longer fits at a glance.
+const FILTER_THRESHOLD = 7;
 
 export function ProjectDropdown({ size = 'small' }: { size?: 'small' | 'large' }) {
   const { projectName } = useParams();
+  const { pathname } = useLocation();
   const { projects, status, isInitialized } = useAppSelector(selectProjectList);
   const { isAuthenticated } = useAppSelector(selectUsers);
   const dispatch = useAppDispatch();
   const [opened, setOpened] = useState(false);
+  const [filter, setFilter] = useState('');
 
   useEffect(() => {
     // Only fetch if we haven't initialized and authenticated
@@ -48,7 +49,63 @@ export function ProjectDropdown({ size = 'small' }: { size?: 'small' | 'large' }
     };
   }, []);
 
+  useEffect(() => {
+    if (!opened) setFilter('');
+  }, [opened]);
+
+  const sortedProjects = useMemo(
+    () => [...projects].sort((a: Project, b: Project) => a.name.localeCompare(b.name)),
+    [projects],
+  );
+
   if (!projectName) return null;
+
+  const showFilter = projects.length > FILTER_THRESHOLD;
+  const query = filter.trim().toLowerCase();
+  const visibleProjects = query
+    ? sortedProjects.filter((project: Project) => project.name.toLowerCase().includes(query))
+    : sortedProjects;
+  const TextComponent = size === 'small' ? Breadcrumb.Text : Dropdown.Text;
+
+  const filterInput = showFilter && (
+    <div className="dropdown_filter">
+      <input
+        type="search"
+        className="dropdown_filter_input"
+        placeholder="Filter projects"
+        aria-label="Filter projects"
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+        autoFocus
+      />
+    </div>
+  );
+
+  const projectItems = (
+    <ul className="dropdown_list project_switcher_list">
+      {visibleProjects.map((project: Project) => {
+        const isCurrent = project.name === projectName;
+        return (
+          <li key={project.id} className="dropdown_item">
+            <Link
+              to={projectPath(pathname, projectName, project.name)}
+              className="dropdown_menu"
+              aria-current={isCurrent ? 'page' : undefined}
+              onClick={() => setOpened(false)}
+            >
+              <TextComponent>{project.name}</TextComponent>
+              {isCurrent && <Icon type="check" color="orange_0" />}
+            </Link>
+          </li>
+        );
+      })}
+      {visibleProjects.length === 0 && (
+        <li className="dropdown_item dropdown_empty" role="status">
+          No projects match &ldquo;{filter.trim()}&rdquo;
+        </li>
+      )}
+    </ul>
+  );
 
   // TODO(hackerwins): remove breadcrumb_thumb class after refactoring.
   if (size === 'small') {
@@ -61,21 +118,9 @@ export function ProjectDropdown({ size = 'small' }: { size?: 'small' | 'large' }
           </Breadcrumb.Item>
         </Popover.Target>
         <Popover.Dropdown>
-          <Dropdown shadow="s">
-            <Dropdown.List>
-              {projects.map((project: Project) => (
-                <Dropdown.Item
-                  key={project.id}
-                  as="link"
-                  href={`/projects/${project.name}`}
-                  onClick={() => {
-                    setOpened(false);
-                  }}
-                >
-                  <Breadcrumb.Text>{project.name}</Breadcrumb.Text>
-                </Dropdown.Item>
-              ))}
-            </Dropdown.List>
+          <Dropdown shadow="s" className="project_switcher">
+            {filterInput}
+            {projectItems}
             <Dropdown.List>
               <Dropdown.Item as="link" href="/projects/new">
                 <Icon type="plus" className="breadcrumb_thumb" />
@@ -97,27 +142,15 @@ export function ProjectDropdown({ size = 'small' }: { size?: 'small' | 'large' }
         </button>
       </Popover.Target>
       <Popover.Dropdown>
-        <Dropdown shadow="s">
+        <Dropdown shadow="s" className="project_switcher">
           <Dropdown.Title>
             <Link to="/projects/new" className="btn">
               <Icon type="plus" />
               <span className="text">Create new project</span>
             </Link>
           </Dropdown.Title>
-          <Dropdown.List>
-            {projects.map((project: Project) => (
-              <Dropdown.Item
-                key={project.id}
-                as="link"
-                href={`/projects/${project.name}`}
-                onClick={() => {
-                  setOpened(false);
-                }}
-              >
-                <Dropdown.Text>{project.name}</Dropdown.Text>
-              </Dropdown.Item>
-            ))}
-          </Dropdown.List>
+          {filterInput}
+          {projectItems}
         </Dropdown>
       </Popover.Dropdown>
     </Popover>
