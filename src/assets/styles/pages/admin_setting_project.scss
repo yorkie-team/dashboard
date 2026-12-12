@@ -419,6 +419,31 @@
         min-width: 100px;
       }
 
+      // On phones, drop the invite date and tighten the cells so Remove stays in view
+      // instead of behind a horizontal scroll.
+      @include mixins-lib.mobileStart() {
+        th,
+        td {
+          padding: 12px variables.$spacing_8;
+        }
+
+        .col_username,
+        .col_role,
+        .col_actions {
+          width: auto;
+          min-width: 0;
+        }
+
+        .col_date {
+          display: none;
+        }
+
+        .member_username {
+          flex-wrap: wrap;
+          word-break: break-all;
+        }
+      }
+
       .member_username {
         display: flex;
         align-items: center;
