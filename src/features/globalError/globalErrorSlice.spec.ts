@@ -65,7 +65,7 @@ describe('globalErrorSlice', () => {
       }),
     );
     expect(state.title).toBe("Couldn't delete the schema version");
-    expect(state.message).toMatch(/still attached to this schema version/);
+    expect(state.message).toMatch(/uses this schema version/);
   });
 
   it('tells a non-member they have no access', () => {

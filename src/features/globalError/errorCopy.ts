@@ -150,7 +150,7 @@ export function describeError({ statusCode, errorMessage, errorCode, actionType 
   if (/schema \S+ is being used/.test(errorMessage)) {
     return {
       title: actionTitle || 'Schema version is in use',
-      message: 'Documents are still attached to this schema version. Detach them from it first.',
+      message: 'At least one document uses this schema version, so it cannot be deleted.',
       action: null,
     };
   }
