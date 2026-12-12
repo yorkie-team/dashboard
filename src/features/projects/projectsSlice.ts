@@ -187,8 +187,15 @@ export const getProjectStatsAsync = createAppThunk<ProjectStats, keyof typeof DA
 // Set current project and configure interceptor for project-specific API calls
 export const setCurrentProjectAsync = createAppThunk<Project, string>(
   'projects/setCurrentProject',
-  async (projectName): Promise<Project> => {
+  async (projectName, { getState }): Promise<Project> => {
     const project = await getProject(projectName);
+
+    // The user may have switched to another project while this one was loading. The reducer
+    // drops the stale response, so the interceptor must not switch to it either, or
+    // project-scoped calls would go to a project other than the one on screen.
+    if ((getState() as RootState).projects.current.requestedName !== projectName) {
+      return project;
+    }
 
     // Authenticate project-scoped calls with the secret key, or with the
     // session and the project name when the user's role cannot read the key.
@@ -208,6 +215,12 @@ export const setCurrentProjectAsync = createAppThunk<Project, string>(
 export const clearCurrentProject = createAppThunk<void, void>('projects/clearCurrentProject', async () => {
   interceptor.clearProject();
 });
+
+// isStaleDetail reports whether a project detail response is for a project other than the
+// one the user asked for last.
+function isStaleDetail(state: ProjectsState, name: string): boolean {
+  return state.current.requestedName !== null && state.current.requestedName !== name;
+}
 
 export const projectsSlice = createSlice({
   name: 'projects',
@@ -260,10 +273,13 @@ export const projectsSlice = createSlice({
     });
     builder.addCase(getProjectAsync.fulfilled, (state, action) => {
       state.detail.status = 'idle';
+      // A late response for a project the user already left must not replace the detail of
+      // the current one, or Settings would save the fields into the wrong project.
+      if (isStaleDetail(state, action.meta.arg)) return;
       state.detail.project = action.payload;
     });
-    builder.addCase(getProjectAsync.rejected, (state) => {
-      state.detail.status = 'failed';
+    builder.addCase(getProjectAsync.rejected, (state, action) => {
+      state.detail.status = isStaleDetail(state, action.meta.arg) ? 'idle' : 'failed';
     });
     builder.addCase(getProjectStatsAsync.pending, (state) => {
       state.stats.status = 'loading';

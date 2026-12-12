@@ -41,9 +41,12 @@ function useProjectFromURL(projectName: string | undefined) {
   useEffect(() => {
     if (!projectName) return;
 
-    if (current.project?.name === projectName) {
-      // Overview clears the detail when it unmounts; fill it again for the next page.
-      if (!detail.project && detail.status === 'idle') {
+    // A request for another project still pending (e.g. after Back during a switch) means
+    // the current project is about to change, so ask for this one again below.
+    if (current.project?.name === projectName && current.requestedName === projectName) {
+      // Overview clears the detail when it unmounts; fill it again for the next page. A detail
+      // of another project must not stay either, or the page would show and save its fields.
+      if (detail.project?.id !== current.project.id && detail.status === 'idle') {
         dispatch(getProjectAsync(projectName));
       }
       return;
@@ -61,6 +64,7 @@ function useProjectFromURL(projectName: string | undefined) {
     dispatch,
     projectName,
     current.project?.name,
+    current.project?.id,
     current.requestedName,
     current.status,
     detail.project,
