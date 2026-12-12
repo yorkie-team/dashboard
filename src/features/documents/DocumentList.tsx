@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { Link, useLocation, useParams, useNavigationType } from 'react-router-dom';
 import { fromUnixTime, format } from 'date-fns';
 import classNames from 'classnames';
@@ -26,105 +26,169 @@ import {
   removeDocumentByAdminAsync,
 } from './documentsSlice';
 import { selectCurrentProject } from 'features/projects/projectsSlice';
-import { Button, SearchBar, Icon, Checkbox } from 'components';
+import { Button, SearchBar, Icon, Checkbox, Modal } from 'components';
 import { selectPreferences } from 'features/users/usersSlice';
 import { formatNumber } from '../../utils/format';
+import { RPCStatusCode } from 'api/types';
+import { getErrorCode, getErrorMessage } from './handledError';
+
+// Keep in step with DOCUMENTS_LIMIT in documentsSlice.ts.
+const PAGE_SIZE = 15;
+
+type ListArgs = { isForward: boolean; previousID?: string };
+type DeleteResult = { key: string; error: string | null };
 
 export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean }) {
   const dispatch = useAppDispatch();
   const params = useParams();
   const documentKey = params.documentKey || '';
-  const { type: queryType, documents, hasPrevious, hasNext, status } = useAppSelector(selectDocumentList);
+  const { type: queryType, totalCount, documents, hasPrevious, hasNext, status } = useAppSelector(selectDocumentList);
   const { project: currentProject } = useAppSelector(selectCurrentProject);
   const { use24HourClock } = useAppSelector(selectPreferences);
   const navigationType = useNavigationType();
-  const previousProjectName = useLocation().state?.previousProjectName;
+  const location = useLocation();
+  const previousProjectName = location.state?.previousProjectName;
   const [selectedDocKeys, setSelectedDocKeys] = useState<Array<string>>([]);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteResults, setDeleteResults] = useState<Array<DeleteResult> | null>(null);
+  // page and lastListArgs let a reload after deleting stay on the current page.
+  const [page, setPage] = useState(1);
+  const lastListArgs = useRef<ListArgs>({ isForward: false });
 
-  const [query, SetQuery] = useState<string | null>(null);
+  const [query, SetQuery] = useState<string>('');
+  // searchedQuery is the submitted query whose results are on screen.
+  const [searchedQuery, setSearchedQuery] = useState<string | null>(null);
   const handleChangeQuery = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     SetQuery(e.target.value);
   }, []);
 
+  const loadPage = useCallback(
+    (args: ListArgs, nextPage: number) => {
+      lastListArgs.current = args;
+      setPage(nextPage);
+      setSelectedDocKeys([]);
+      return dispatch(listDocumentsAsync(args));
+    },
+    [dispatch],
+  );
+
   const handlePrevBtnClicked = useCallback(() => {
-    dispatch(
-      listDocumentsAsync({
-        isForward: true,
-        previousID: documents[0].id,
-      }),
-    );
-  }, [dispatch, documents]);
+    loadPage({ isForward: true, previousID: documents[0].id }, Math.max(1, page - 1));
+  }, [loadPage, documents, page]);
 
   const handleNextBtnClicked = useCallback(() => {
     const lastDocument = documents[documents.length - 1];
-    dispatch(
-      listDocumentsAsync({
-        isForward: false,
-        previousID: lastDocument.id,
-      }),
-    );
-  }, [dispatch, documents]);
+    loadPage({ isForward: false, previousID: lastDocument.id }, page + 1);
+  }, [loadPage, documents, page]);
+
+  const handleClearSearch = useCallback(() => {
+    SetQuery('');
+    setSearchedQuery(null);
+    setDeleteResults(null);
+    loadPage({ isForward: false }, 1);
+  }, [loadPage]);
 
   const handleSearch = useCallback(
     (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
-      if (query === null || query === '') {
-        dispatch(listDocumentsAsync({ isForward: false }));
+      setDeleteResults(null);
+      if (query === '') {
+        handleClearSearch();
         return;
       }
 
+      // A new search hides the earlier rows, so their selection must not carry over.
+      setSelectedDocKeys([]);
+      setSearchedQuery(query);
       dispatch(
         searchDocumentsAsync({
           documentQuery: query,
         }),
       );
-
-      SetQuery('');
     },
-    [dispatch, query],
+    [dispatch, query, handleClearSearch],
   );
 
-  // Load initial documents when component mounts or current project changes
+  const handleDeleteConfirm = useCallback(async () => {
+    setIsDeleting(true);
+    const keys = [...selectedDocKeys];
+    const results = await Promise.all(
+      keys.map(async (docKey): Promise<DeleteResult> => {
+        const result = await dispatch(removeDocumentByAdminAsync({ documentKey: docKey, force: false }));
+        if (!removeDocumentByAdminAsync.rejected.match(result)) return { key: docKey, error: null };
+        return {
+          key: docKey,
+          error:
+            getErrorCode(result.payload) === RPCStatusCode.FAILED_PRECONDITION
+              ? 'clients are still attached'
+              : getErrorMessage(result.payload),
+        };
+      }),
+    );
+    setIsDeleting(false);
+    setIsDeleteModalOpen(false);
+    setDeleteResults(results);
+    setSelectedDocKeys([]);
+
+    if (searchedQuery !== null) {
+      dispatch(searchDocumentsAsync({ documentQuery: searchedQuery }));
+      return;
+    }
+    // Reload the same page. If it emptied out, go back to the first page.
+    const reloaded = await dispatch(listDocumentsAsync(lastListArgs.current));
+    if (
+      listDocumentsAsync.fulfilled.match(reloaded) &&
+      reloaded.payload.data.length === 0 &&
+      lastListArgs.current.previousID
+    ) {
+      loadPage({ isForward: false }, 1);
+    }
+  }, [dispatch, selectedDocKeys, searchedQuery, loadPage]);
+
+  // Load documents when the component mounts or the current project changes.
+  const projectName = currentProject?.name;
   useEffect(() => {
-    if (!currentProject) return;
+    if (!projectName) return;
 
-    // Load documents on initial mount or when project changes
-    dispatch(listDocumentsAsync({ isForward: false }));
-  }, [dispatch, currentProject]);
+    SetQuery('');
+    setSearchedQuery(null);
+    setDeleteResults(null);
+    loadPage({ isForward: false }, 1);
+  }, [projectName, loadPage]);
 
-  // Handle browser navigation (back/forward)
+  // Reload on browser back/forward. The mount effect above already covers the first render.
+  const isMounted = useRef(false);
   useEffect(() => {
-    if (navigationType !== 'POP' || !currentProject) return;
+    if (!isMounted.current) {
+      isMounted.current = true;
+      return;
+    }
+    if (navigationType !== 'POP' || !projectName) return;
 
-    dispatch(listDocumentsAsync({ isForward: false }));
-  }, [dispatch, navigationType, currentProject]);
+    loadPage({ isForward: false }, 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
+
+  const deletedCount = deleteResults?.filter((result) => result.error === null).length ?? 0;
+  const failedResults = deleteResults?.filter((result) => result.error !== null) ?? [];
+  const rangeStart = (page - 1) * PAGE_SIZE + 1;
 
   return (
     <>
       <SearchBar
-        placeholder={`Search ${query === null ? 'Documents' : documents.length + ' documents'}`}
+        placeholder="Search documents by key prefix"
         autoComplete="off"
         onChange={handleChangeQuery}
-        value={query ?? ''}
+        value={query}
         onSubmit={handleSearch}
       >
-        {selectedDocKeys.length && (
+        {selectedDocKeys.length > 0 && (
           <Button.Box>
-            <Button
-              icon={<Icon type="trash" />}
-              outline={false}
-              size="sm"
-              onClick={async () => {
-                await Promise.all(
-                  selectedDocKeys.map((docKey) =>
-                    dispatch(removeDocumentByAdminAsync({ documentKey: docKey, force: false })),
-                  ),
-                );
-                setSelectedDocKeys([]);
-                // TODO(hackerwins): need to keep the current page after deleting documents.
-                dispatch(listDocumentsAsync({ isForward: false }));
-              }}
-            >
+            <span className="selected_count" aria-live="polite">
+              {selectedDocKeys.length} selected
+            </span>
+            <Button icon={<Icon type="trash" />} outline={false} size="sm" onClick={() => setIsDeleteModalOpen(true)}>
               Delete
             </Button>
             <Button icon={<Icon type="close" />} outline={false} size="sm" onClick={() => setSelectedDocKeys([])}>
@@ -133,6 +197,29 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
           </Button.Box>
         )}
       </SearchBar>
+      {(searchedQuery !== null || deleteResults) && !isDetailOpen && (
+        <div className="list_status" role="status">
+          {searchedQuery !== null && (
+            <p>
+              {status === 'idle' &&
+                (totalCount !== null && totalCount > documents.length
+                  ? `${documents.length} of ${formatNumber(totalCount)} results`
+                  : `${documents.length} ${documents.length === 1 ? 'result' : 'results'}`)}{' '}
+              for keys starting with "{searchedQuery}" ·{' '}
+              <button type="button" className="btn_text" onClick={handleClearSearch}>
+                Clear search
+              </button>
+            </p>
+          )}
+          {deleteResults && (
+            <p>
+              {deletedCount > 0 && `Deleted ${deletedCount} ${deletedCount === 1 ? 'document' : 'documents'}. `}
+              {failedResults.length > 0 &&
+                `Not deleted: ${failedResults.map((result) => `${result.key} (${result.error})`).join(', ')}.`}
+            </p>
+          )}
+        </div>
+      )}
       <div className="document_table is_edit">
         {!isDetailOpen && (
           <div className="thead">
@@ -201,9 +288,9 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
           </div>
         )}
         {status === 'failed' && (
-          <div className="placeholder_box no_bg">
+          <div className="placeholder_box no_bg" role="alert">
             <p className="desc">
-              Search failed.
+              {queryType === 'search' ? 'Search failed.' : 'Could not load documents.'}
               <br />
               Please try refreshing the page.
             </p>
@@ -228,7 +315,14 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
                             `MMM d${new Date().getFullYear() === fromUnixTime(updatedAt).getFullYear() ? '' : ', yyyy'}, ${use24HourClock ? 'HH:mm' : 'h:mm a'}`,
                           )}
                         </span>
-                        <span className="td connections">{formatNumber(attachedClients)}</span>
+                        {queryType === 'search' ? (
+                          // Search results do not carry the attached client count.
+                          <span className="td connections" title="Not available in search results">
+                            –
+                          </span>
+                        ) : (
+                          <span className="td connections">{formatNumber(attachedClients)}</span>
+                        )}
                       </>
                     )}
                   </Link>
@@ -256,12 +350,21 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
         )}
         {status === 'idle' && documents.length === 0 && (
           <div className="placeholder_box no_bg">
-            <p className="desc">There are no documents.</p>
+            <p className="desc">
+              {queryType === 'search'
+                ? 'No document keys start with this text.'
+                : 'There are no documents. Documents appear here once a client attaches one.'}
+            </p>
           </div>
         )}
       </div>
       {documents.length > 0 && queryType === 'all' && (
         <div className="pagination">
+          {!isDetailOpen && status === 'idle' && (
+            <span className="page_range">
+              {rangeStart}–{rangeStart + documents.length - 1}
+            </span>
+          )}
           <Button.Box>
             <Button onClick={handlePrevBtnClicked} disabled={!hasPrevious} outline icon={<Icon type="previous" />}>
               Prev
@@ -271,6 +374,34 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
             </Button>
           </Button.Box>
         </div>
+      )}
+      {isDeleteModalOpen && (
+        <Modal onClose={() => !isDeleting && setIsDeleteModalOpen(false)}>
+          <Modal.Top>
+            <Icon type="alert" className="red_0" />
+          </Modal.Top>
+          <Modal.Content>
+            <Modal.Title>
+              Delete {selectedDocKeys.length} {selectedDocKeys.length === 1 ? 'document' : 'documents'}?
+            </Modal.Title>
+            <ul className="delete_key_list">
+              {selectedDocKeys.map((key) => (
+                <li key={key}>{key}</li>
+              ))}
+            </ul>
+            <Modal.Description>Documents with attached clients are not deleted.</Modal.Description>
+          </Modal.Content>
+          <Modal.Bottom>
+            <Button.Box fullWidth>
+              <Button outline disabled={isDeleting} onClick={() => setIsDeleteModalOpen(false)}>
+                No, cancel
+              </Button>
+              <Button color="danger" disabled={isDeleting} onClick={handleDeleteConfirm}>
+                {isDeleting ? 'Deleting…' : 'Yes, delete'}
+              </Button>
+            </Button.Box>
+          </Modal.Bottom>
+        </Modal>
       )}
     </>
   );
