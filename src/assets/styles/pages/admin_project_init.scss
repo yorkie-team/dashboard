@@ -109,3 +109,11 @@
     margin-top: variables.$spacing_24;
   }
 }
+
+.project_init_page .init_next {
+  margin-top: variables.$spacing_48;
+
+  > .btn {
+    margin: variables.$spacing_24 0 0;
+  }
+}

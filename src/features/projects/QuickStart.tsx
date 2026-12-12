@@ -177,6 +177,21 @@ main();`,
           </div>
         </div>
       )}
+      {project && (
+        <div className="init_content init_next">
+          <div className="init_box">
+            <div className="title_box title_box_s">
+              <h3 className="title">Check your document</h3>
+            </div>
+            <p className="title_desc">
+              Run your app, then open my-first-document in Documents to see its contents and connected clients.
+            </p>
+          </div>
+          <Button as="link" href={`/projects/${project.name}/documents/my-first-document`} outline>
+            Open my-first-document
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
