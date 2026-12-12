@@ -30,16 +30,15 @@ import { SessionChart } from './charts/SessionChart';
 import { PeakSessionChart } from './charts/PeakSessionChart';
 import { Icon, Popover, Dropdown, Button } from 'components';
 import { formatNumber } from 'utils';
+import { listDocuments } from 'api';
 import { DATE_RANGE_OPTIONS, ProjectStats } from 'api/types';
 import { ActiveDocumentChart } from './charts/ActiveDocumentChart';
 import { ActiveClientChart } from './charts/ActiveClientChart';
 
-// hasNoActivity reports whether the project has no data at all yet, e.g. it
-// was just created or no app has connected to it. Until the server first
-// refreshes the cached counts they are unknown, so it cannot tell yet.
-function hasNoActivity(stats: ProjectStats): boolean {
-  const countsAreEmpty = stats.statsUpdatedAt > 0 && stats.documentsCount + stats.clientsCount === 0;
-  const seriesAreEmpty = [
+// seriesAreEmpty reports whether nothing happened in the selected range and
+// no channel is open right now.
+function seriesAreEmpty(stats: ProjectStats): boolean {
+  return [
     stats.activeUsersCount,
     stats.activeClientsCount,
     stats.activeDocumentsCount,
@@ -48,7 +47,16 @@ function hasNoActivity(stats: ProjectStats): boolean {
     stats.peakSessionsPerChannelCount,
     stats.channelsCount,
   ].every((count) => !count);
-  return countsAreEmpty && seriesAreEmpty;
+}
+
+// hasNoActivity reports whether the project has no data at all yet, e.g. it
+// was just created or no app has connected to it. Until the server first
+// refreshes the cached counts they are unknown, so `hasDocuments` (from
+// listing one document) stands in for them; null means it is not known yet.
+function hasNoActivity(stats: ProjectStats, hasDocuments: boolean | null): boolean {
+  if (!seriesAreEmpty(stats)) return false;
+  if (stats.statsUpdatedAt > 0) return stats.documentsCount + stats.clientsCount === 0;
+  return hasDocuments === false;
 }
 
 export function Overview() {
@@ -83,6 +91,27 @@ export function Overview() {
     };
   }, [dispatch]);
 
+  // A project whose counts were never computed may be brand new or may hold
+  // data the server has not counted yet. Listing one document tells them apart.
+  const [documentProbe, setDocumentProbe] = useState<{ project: string; hasDocuments: boolean } | null>(null);
+  const needsDocumentProbe = !!stats && stats.statsUpdatedAt === 0 && seriesAreEmpty(stats);
+  const probeProject = needsDocumentProbe && project && currentProject?.name === project.name ? project.name : null;
+  useEffect(() => {
+    if (!probeProject) return;
+    let cancelled = false;
+    listDocuments('', 1, false)
+      .then((documents) => {
+        if (!cancelled) setDocumentProbe({ project: probeProject, hasDocuments: documents.length > 0 });
+      })
+      .catch(() => {
+        // Without an answer the notice stays hidden rather than guessing.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [probeProject]);
+  const hasDocuments = documentProbe && documentProbe.project === project?.name ? documentProbe.hasDocuments : null;
+
   const retry = useCallback(() => {
     dispatch(getProjectStatsAsync(range));
   }, [dispatch, range]);
@@ -92,6 +121,7 @@ export function Overview() {
   // background; until the first refresh they are unknown, not zero.
   const countsReady = !!stats && stats.statsUpdatedAt > 0;
   const projectPath = project ? `/projects/${project.name}` : '';
+  const showEmptyNotice = !!stats && status !== 'failed' && !!projectPath && hasNoActivity(stats, hasDocuments);
 
   return (
     <>
@@ -135,23 +165,6 @@ export function Overview() {
           </Button>
         </div>
       )}
-      {stats && status !== 'failed' && hasNoActivity(stats) && projectPath && (
-        <div className="overview_notice">
-          <p className="overview_notice_title">No activity yet</p>
-          <p className="overview_notice_desc">
-            Charts fill in once an app connects to this project. Follow Quick Start to attach your first document, or
-            copy your project&rsquo;s keys from API Keys.
-          </p>
-          <div className="overview_notice_actions">
-            <Button as="link" href={`${projectPath}/quickstart`} size="sm" color="primary">
-              Open Quick Start
-            </Button>
-            <Button as="link" href={`${projectPath}/apikeys`} size="sm" outline>
-              View API Keys
-            </Button>
-          </div>
-        </div>
-      )}
       <div className="chart_area">
         <div className="filter">
           <div className="filter_list">
@@ -186,13 +199,34 @@ export function Overview() {
             </div>
           </div>
         </div>
-        <div className="chart_group">
-          <ActiveUserChart stats={stats} range={range} />
-          <ActiveClientChart stats={stats} range={range} />
-          <ActiveDocumentChart stats={stats} range={range} />
-          <ActiveChannelChart stats={stats} range={range} />
-          <SessionChart stats={stats} range={range} />
-          <PeakSessionChart stats={stats} range={range} />
+        {/* The notice floats over the empty charts instead of pushing them down, so
+            nothing moves when it appears after the stats load. */}
+        <div className={`chart_stage${showEmptyNotice ? ' is_empty' : ''}`}>
+          {showEmptyNotice && (
+            <div className="overview_notice is_overlay">
+              <p className="overview_notice_title">Connect your first app</p>
+              <p className="overview_notice_desc">
+                Nothing has connected to this project yet. Quick Start walks you through attaching your first document;
+                the charts fill in once it connects.
+              </p>
+              <div className="overview_notice_actions">
+                <Button as="link" href={`${projectPath}/quickstart`} size="sm" color="primary">
+                  Open Quick Start
+                </Button>
+                <Button as="link" href={`${projectPath}/apikeys`} size="sm" outline>
+                  View API Keys
+                </Button>
+              </div>
+            </div>
+          )}
+          <div className="chart_group">
+            <ActiveUserChart stats={stats} range={range} />
+            <ActiveClientChart stats={stats} range={range} />
+            <ActiveDocumentChart stats={stats} range={range} />
+            <ActiveChannelChart stats={stats} range={range} />
+            <SessionChart stats={stats} range={range} />
+            <PeakSessionChart stats={stats} range={range} />
+          </div>
         </div>
       </div>
     </>

@@ -404,3 +404,24 @@
     background-position: 0 -300%;
   }
 }
+
+// The empty list of a project with no documents points to Quick Start.
+.document_table .placeholder_box {
+  .sub_desc {
+    max-width: 48ch;
+    margin-top: variables.$spacing_8;
+    @include mixins-lib.rfonts(14, 20, 400);
+    color: var(--gray-700);
+    text-align: center;
+  }
+
+  .btn_box {
+    display: flex;
+    justify-content: center;
+    margin-top: variables.$spacing_16;
+
+    .btn {
+      margin: 0;
+    }
+  }
+}

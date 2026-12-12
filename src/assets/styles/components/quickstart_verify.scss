@@ -1,0 +1,93 @@
+@use '../base/mixins-lib';
+@use '../base/variables';
+
+// The live "See it live" step of the Quick Start page.
+.qs_verify {
+  &_panel {
+    display: flex;
+    flex-direction: column;
+    gap: variables.$spacing_8;
+    // Reserve the waiting state's height so the first check does not shift the page.
+    min-height: 72px;
+    margin-top: variables.$spacing_16;
+    padding: variables.$spacing_16;
+    border: 1px solid var(--gray-200);
+    border-radius: 8px;
+    box-sizing: border-box;
+  }
+
+  &_status {
+    display: flex;
+    align-items: center;
+    gap: variables.$spacing_8;
+    min-height: 24px;
+    @include mixins-lib.rfonts(14, 22, 600);
+    color: var(--gray-800);
+  }
+
+  &_dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--gray-400);
+  }
+
+  &_panel[data-status='waiting'] &_dot {
+    animation: qs-verify-pulse 1.6s ease-in-out infinite;
+  }
+
+  &_panel[data-status='connected'] &_dot {
+    background: var(--green-0);
+  }
+
+  &_panel[data-status='error'] &_dot {
+    background: var(--red-0);
+  }
+
+  &_trouble ul {
+    margin-top: 4px;
+    padding-left: 20px;
+    list-style: disc;
+    @include mixins-lib.rfonts(14, 22, 400);
+    color: var(--gray-700);
+  }
+
+  &_detail {
+    max-width: 70ch;
+    @include mixins-lib.rfonts(14, 22, 400);
+    color: var(--gray-700);
+  }
+
+  &_hint {
+    @include mixins-lib.rfonts(12, 16, 400);
+    color: var(--gray-700);
+  }
+
+  &_actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: variables.$spacing_8 variables.$spacing_16;
+    margin-top: variables.$spacing_8;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &_panel[data-status='waiting'] &_dot {
+      animation: none;
+    }
+  }
+}
+
+@keyframes qs-verify-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.35;
+    transform: scale(0.75);
+  }
+}

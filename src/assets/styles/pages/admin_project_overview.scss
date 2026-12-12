@@ -285,4 +285,24 @@
       }
     }
   }
+
+  // On a project with nothing to chart, the notice sits over the first row of
+  // empty charts rather than above them, so the charts never move when it shows.
+  .chart_stage {
+    position: relative;
+
+    &.is_empty .chart_group {
+      opacity: 0.4;
+    }
+  }
+
+  .overview_notice.is_overlay {
+    position: absolute;
+    top: variables.$spacing_48;
+    right: 0;
+    left: 0;
+    z-index: 1;
+    margin: 0;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 8%);
+  }
 }

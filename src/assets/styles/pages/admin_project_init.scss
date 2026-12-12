@@ -28,92 +28,266 @@
     }
   }
 
-  .init {
-    &_area {
-      padding-top: variables.$spacing_48;
-
-      @include mixins-lib.tabletStart() {
-        padding: variables.$spacing_56 variables.$spacing_32 0;
-      }
-
-      @include mixins-lib.mobileStart() {
-        padding-left: variables.$spacing_16;
-        padding-right: variables.$spacing_16;
-      }
-    }
-
-    &_box {
-      margin-top: variables.$spacing_72;
-
-      &:first-child {
-        margin-top: 0;
-      }
-    }
-
-    &_content {
-      display: flex;
-      flex-direction: column;
-      padding: variables.$spacing_24 variables.$spacing_16 0;
-
-      @include mixins-lib.tabletStart() {
-        padding-left: variables.$spacing_8;
-        padding-right: variables.$spacing_8;
-      }
-
-      @include mixins-lib.mobileStart() {
-        padding-left: 0;
-        padding-right: 0;
-      }
-
-      .title_desc {
-        margin-top: variables.$spacing_24;
-      }
-
-      .init_box {
-        margin-top: 0;
-      }
-    }
-  }
-
-  .codeblock_navigator {
-    margin-top: variables.$spacing_48;
-  }
-
-  .box_right {
-    width: calc(100% - 176px);
-    padding-left: 104px;
-    box-sizing: border-box;
+  .init_area {
+    padding-top: variables.$spacing_40;
 
     @include mixins-lib.tabletStart() {
-      padding-left: variables.$spacing_64;
+      padding: variables.$spacing_40 variables.$spacing_32 0;
     }
 
     @include mixins-lib.mobileStart() {
-      padding-left: variables.$spacing_32;
+      padding: variables.$spacing_32 variables.$spacing_16 0;
     }
+  }
 
-    .init_box {
-      margin-top: variables.$spacing_24;
+  // Intro: what the reader will have at the end, then the track switcher.
+  .qs_title {
+    @include mixins-lib.rfonts(24, 32, 600);
+    color: var(--gray-800);
+    text-wrap: balance;
 
-      &:first-child {
-        margin-top: 0;
+    @include mixins-lib.mobileStart() {
+      @include mixins-lib.rfonts(20, 28, 600);
+    }
+  }
+
+  .qs_lead {
+    max-width: 70ch;
+    margin-top: variables.$spacing_8;
+    @include mixins-lib.rfonts(14, 22, 400);
+    color: var(--gray-700);
+  }
+
+  .codeblock_navigator {
+    margin-top: variables.$spacing_24;
+  }
+
+  .qs_summary {
+    max-width: 70ch;
+    margin-top: variables.$spacing_16;
+    @include mixins-lib.rfonts(14, 22, 400);
+    color: var(--gray-700);
+  }
+
+  // Steps: the number column carries the order, a hairline ties the steps together.
+  .qs_steps {
+    margin-top: variables.$spacing_32;
+  }
+
+  .qs_step {
+    $num: 28px;
+    position: relative;
+    display: grid;
+    grid-template-columns: $num minmax(0, 1fr);
+    column-gap: variables.$spacing_16;
+    padding-bottom: variables.$spacing_32;
+
+    // On phones the number sits beside the title and the code takes the full width.
+    @include mixins-lib.mobileStart() {
+      grid-template-columns: minmax(0, 1fr);
+
+      .qs_step_num,
+      .qs_step_body {
+        grid-row: 1;
+        grid-column: 1;
+      }
+
+      .qs_step_body {
+        padding-top: 0;
+
+        .qs_step_title {
+          display: flex;
+          align-items: center;
+          min-height: 28px;
+          padding-left: 40px;
+        }
       }
     }
 
-    .title_desc {
-      margin-top: variables.$spacing_24;
+    &:not(:last-child)::before {
+      content: '';
+      position: absolute;
+      top: $num + 8px;
+      bottom: 8px;
+      left: calc($num / 2);
+      width: 1px;
+      background: var(--gray-300);
+
+      @include mixins-lib.mobileStart() {
+        display: none;
+      }
+    }
+
+    &:last-child {
+      padding-bottom: 0;
     }
   }
 
-  .codeblock_box {
-    margin-top: variables.$spacing_24;
+  .qs_step_num {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--gray-400);
+    border-radius: 50%;
+    background: var(--gray-000);
+    box-sizing: border-box;
+    @include mixins-lib.rfonts(13, 16, 600);
+    font-variant-numeric: tabular-nums;
+    color: var(--gray-800);
   }
-}
 
-.project_init_page .init_next {
-  margin-top: variables.$spacing_48;
+  .qs_step_body {
+    min-width: 0;
+    padding-top: 2px;
+  }
 
-  > .btn {
-    margin: variables.$spacing_24 0 0;
+  .qs_step_title {
+    @include mixins-lib.rfonts(16, 24, 600);
+    color: var(--gray-800);
+  }
+
+  .qs_step_desc {
+    max-width: 70ch;
+    margin-top: 4px;
+    @include mixins-lib.rfonts(14, 22, 400);
+    color: var(--gray-700);
+
+    code {
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: var(--gray-100);
+      font-family: 'RobotoMono', monospace;
+      font-size: 0.9em;
+      color: var(--gray-800);
+      overflow-wrap: anywhere;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+    }
+  }
+
+  // Code: file label and copy button share a header that stays on the block at every width.
+  .qs_code {
+    margin-top: variables.$spacing_16;
+
+    & + .qs_code {
+      margin-top: 12px;
+    }
+
+    .codeblock {
+      border-top: 0;
+      border-radius: 0 0 4px 4px;
+
+      &:focus-visible {
+        outline: 2px solid var(--gray-800);
+        outline-offset: 2px;
+      }
+    }
+
+    &.is_bash .codeblock {
+      padding: 12px 0;
+    }
+  }
+
+  .qs_code_head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: variables.$spacing_8;
+    min-height: 36px;
+    padding: 2px 2px 2px 12px;
+    border: 1px solid var(--gray-400);
+    border-radius: 4px 4px 0 0;
+    background: var(--gray-50);
+    box-sizing: border-box;
+  }
+
+  .qs_code_file {
+    min-width: 0;
+    @include mixins-lib.ellipsis;
+    font-family: variables.$font-family-roboto;
+    @include mixins-lib.rfonts(12, 16, 500);
+    color: var(--gray-700);
+  }
+
+  .qs_code_actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: variables.$spacing_8;
+
+    .btn {
+      padding: 8px 10px;
+    }
+
+    .icon {
+      width: 12px;
+      height: 12px;
+    }
+  }
+
+  .qs_code_status {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    @include mixins-lib.rfonts(12, 16, 500);
+    color: var(--gray-800);
+  }
+
+  .qs_code_error {
+    margin-top: variables.$spacing_8;
+    @include mixins-lib.rfonts(12, 16, 500);
+    color: var(--red-dark);
+  }
+
+  .qs_code_skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: variables.$spacing_16;
+
+    &.is_plain {
+      padding: 6px 0 0;
+    }
+
+    .skeleton_bar {
+      display: block;
+      width: 70%;
+      height: 10px;
+      border-radius: 16px;
+      background: var(--gray-300);
+
+      &.is_short {
+        width: 40%;
+      }
+    }
+  }
+
+  // Next steps: one quiet row of links below a hairline.
+  .qs_next {
+    margin-top: variables.$spacing_48;
+    padding-top: variables.$spacing_24;
+    border-top: 1px solid var(--gray-300);
+  }
+
+  .qs_next_title {
+    @include mixins-lib.rfonts(14, 22, 600);
+    color: var(--gray-800);
+  }
+
+  .qs_next_list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: variables.$spacing_8 variables.$spacing_24;
+    margin-top: variables.$spacing_8;
+    @include mixins-lib.rfonts(14, 22, 400);
+  }
+
+  .qs_next_note {
+    max-width: 70ch;
+    margin-top: variables.$spacing_16;
+    @include mixins-lib.rfonts(12, 16, 400);
+    color: var(--gray-700);
   }
 }

@@ -4,11 +4,13 @@
 .codeblock_navigator {
   display: flex;
   align-items: center;
+  gap: variables.$spacing_8;
   padding-bottom: variables.$spacing_8;
   border-bottom: 1px solid var(--gray-400);
 
   .item {
     display: inline-flex;
+    flex: none;
     align-items: center;
     height: 36px;
     padding: 0 variables.$spacing_16;
@@ -16,8 +18,18 @@
     @include mixins-lib.rfonts(14, 22, 600);
     color: var(--gray-700);
 
-    & + .item {
-      margin-left: variables.$spacing_8;
+    @include mixins-lib.mobileStart() {
+      padding: 0 12px;
+    }
+
+    &:hover:not(.is_active) {
+      background: var(--gray-100);
+      color: var(--gray-800);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--gray-800);
+      outline-offset: 2px;
     }
 
     &.is_active {
