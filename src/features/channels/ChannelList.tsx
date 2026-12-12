@@ -217,9 +217,9 @@ export function ChannelList() {
           </div>
         )}
         {status === 'failed' && (
-          <div className="placeholder_box no_bg">
+          <div className="placeholder_box no_bg" role="alert">
             <p className="desc">
-              Search failed.
+              {queryType === 'search' ? 'Search failed.' : 'Could not load channels.'}
               <br />
               Please try refreshing the page.
             </p>
@@ -242,7 +242,11 @@ export function ChannelList() {
         )}
         {status === 'idle' && channels.length === 0 && (
           <div className="placeholder_box no_bg">
-            <p className="desc">There are no channels.</p>
+            <p className="desc">
+              {queryType === 'search'
+                ? 'No channel keys match this search.'
+                : 'There are no channels. Channels appear here while clients are attached to them.'}
+            </p>
           </div>
         )}
       </div>
