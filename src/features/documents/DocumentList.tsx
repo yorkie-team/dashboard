@@ -343,11 +343,24 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
         )}
         {isLoaded && documents.length === 0 && (
           <div className="placeholder_box no_bg">
-            <p className="desc">
-              {queryType === 'search'
-                ? 'No document keys start with this text.'
-                : 'There are no documents. Documents appear here once a client attaches one.'}
-            </p>
+            {queryType === 'all' && page === 1 && !hasPrevious ? (
+              <>
+                <p className="desc">No documents yet</p>
+                <p className="sub_desc">
+                  Documents appear here once a client attaches one. Quick Start walks you through connecting your first
+                  app.
+                </p>
+                <div className="btn_box">
+                  <Button as="link" href={`/projects/${projectName}/quickstart`} size="sm" color="primary">
+                    Open Quick Start
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <p className="desc">
+                {queryType === 'search' ? 'No document keys start with this text.' : 'There are no documents.'}
+              </p>
+            )}
           </div>
         )}
       </div>
