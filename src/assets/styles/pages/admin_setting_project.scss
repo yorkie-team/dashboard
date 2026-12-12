@@ -214,8 +214,8 @@
     justify-content: center;
 
     .guide {
-      // Keep descriptions at a readable line length on wide screens.
-      max-width: 75ch;
+      // Keep descriptions under ~80 characters per line; ch is wider than an average letter.
+      max-width: 62ch;
       margin-top: variables.$spacing_8;
       @include mixins-lib.rfonts(13, 18, 400);
       color: var(--gray-700);
@@ -312,7 +312,7 @@
     display: flex;
     align-items: flex-start;
     gap: variables.$spacing_8;
-    max-width: 75ch;
+    max-width: 62ch;
     margin-top: variables.$spacing_16;
     padding: variables.$spacing_8 12px;
     border: 1px solid var(--gray-300);
