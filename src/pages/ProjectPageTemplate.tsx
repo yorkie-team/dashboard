@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, useRef } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from 'app/hooks';
 import { RPCStatusCode } from 'api/types';
@@ -36,6 +36,7 @@ function useProjectFromURL(projectName: string | undefined) {
   const dispatch = useAppDispatch();
   const current = useAppSelector(selectCurrentProject);
   const detail = useAppSelector(selectProjectDetail);
+  const retriedOnMount = useRef(false);
 
   useEffect(() => {
     if (!projectName) return;
@@ -48,11 +49,23 @@ function useProjectFromURL(projectName: string | undefined) {
       return;
     }
 
-    // Already loading or loaded this name, or it failed: do not ask again on every render.
-    // After a rename, the URL still has the old name until Settings navigates to the new one.
-    if (current.requestedName === projectName) return;
+    // Already loading or loaded this name: do not ask again on every render. After a rename,
+    // the URL still has the old name until Settings navigates to the new one.
+    // A failed name is asked again only once per visit, e.g. after the user accepted an invite.
+    if (current.requestedName === projectName) {
+      if (current.status !== 'failed' || retriedOnMount.current) return;
+    }
+    retriedOnMount.current = true;
     dispatch(setCurrentProjectAsync(projectName));
-  }, [dispatch, projectName, current.project?.name, current.requestedName, detail.project, detail.status]);
+  }, [
+    dispatch,
+    projectName,
+    current.project?.name,
+    current.requestedName,
+    current.status,
+    detail.project,
+    detail.status,
+  ]);
 
   const failed = current.status === 'failed' && current.requestedName === projectName;
   return { failed, errorCode: current.errorCode };
