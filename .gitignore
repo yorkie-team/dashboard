@@ -48,3 +48,6 @@ tags
 [._]*.un~
 
 # End of https://www.toptal.com/developers/gitignore/api/vim
+
+# Before → After screenshots (scripts/capture-before-after.mjs)
+/.captures

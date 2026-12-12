@@ -16,3 +16,4 @@ Fixes #
 ### Checklist
 - [ ] Added relevant tests or not required
 - [ ] Didn't break anything
+- [ ] UI changes: Before → After screenshots in this PR (`scripts/capture-before-after.mjs`), or not a UI change
