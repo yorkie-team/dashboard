@@ -20,7 +20,7 @@
   &_title {
     display: block;
     padding: 4px variables.$spacing_16 variables.$spacing_8;
-    @include mixins-lib.rfonts(8, 12, 400);
+    @include mixins-lib.rfonts(12, 16, 400);
     color: var(--gray-500);
 
     &:not(:first-of-type) {
