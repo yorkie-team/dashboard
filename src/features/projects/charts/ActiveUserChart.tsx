@@ -9,9 +9,9 @@ interface ActiveUserChartProps {
 export function ActiveUserChart({ stats, range }: ActiveUserChartProps) {
   return (
     <UsageChart
-      title="Active Users"
-      details=""
-      count={stats?.activeUsersCount || 0}
+      title="Active users"
+      details="Unique users with activity in the period"
+      count={stats?.activeUsersCount}
       data={stats?.activeUsers || []}
       range={range}
       dataKey="users"

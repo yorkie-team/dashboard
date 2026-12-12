@@ -9,9 +9,9 @@ interface ClientChartProps {
 export function ActiveClientChart({ stats, range }: ClientChartProps) {
   return (
     <UsageChart
-      title="Active Clients"
-      details=""
-      count={stats?.activeClientsCount || 0}
+      title="Active clients"
+      details="Unique clients (SDK instances) with activity in the period"
+      count={stats?.activeClientsCount}
       data={stats?.activeClients || []}
       range={range}
       dataKey="clients"

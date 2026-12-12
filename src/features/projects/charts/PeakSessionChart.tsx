@@ -9,9 +9,9 @@ interface PeakSessionChartProps {
 export function PeakSessionChart({ stats, range }: PeakSessionChartProps) {
   return (
     <UsageChart
-      title="Peak Sessions Per Channels"
-      details=""
-      count={stats?.peakSessionsPerChannelCount || 0}
+      title="Peak sessions per channel"
+      details="Most sessions seen in a single channel in the period"
+      count={stats?.peakSessionsPerChannelCount}
       data={stats?.peakSessionsPerChannel || []}
       range={range}
       dataKey="sessions"

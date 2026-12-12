@@ -1,8 +1,13 @@
+// MISSING_VALUE is shown when a number is not known, e.g. still loading or
+// not computed yet, so that it never reads as a real zero.
+export const MISSING_VALUE = '\u2013';
+
 /**
- * `formatNumber` function formats a number to a string with commas.
+ * `formatNumber` function formats a number to a string with commas. An
+ * unknown number becomes `MISSING_VALUE` instead of `0`.
  */
-export const formatNumber = (num: number | undefined) => {
-  if (num == undefined) return '0';
+export const formatNumber = (num: number | undefined | null) => {
+  if (num == undefined) return MISSING_VALUE;
   return num.toLocaleString();
 };
 
