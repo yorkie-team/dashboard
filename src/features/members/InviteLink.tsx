@@ -47,6 +47,8 @@ export function InviteLink() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [expireOption, setExpireOption] = useState<InviteExpireOption>(InviteExpireOption.TWENTY_FOUR_HOURS);
   const [expireDropdownOpen, setExpireDropdownOpen] = useState(false);
+  // The expiration the current link was generated with; the dropdown may change afterwards.
+  const [generatedExpire, setGeneratedExpire] = useState<InviteExpireOption | null>(null);
 
   const openModal = useCallback(() => {
     setIsModalOpen(true);
@@ -61,12 +63,14 @@ export function InviteLink() {
   }, [dispatch]);
 
   const selectedExpire = EXPIRE_OPTIONS.find((o) => o.value === expireOption);
+  const generatedExpireLabel = EXPIRE_OPTIONS.find((o) => o.value === generatedExpire)?.label;
 
   const token = createInviteStatus.token || '';
   const inviteURL = useMemo(() => (token ? buildInviteURL(token) : ''), [token]);
 
   const handleCreateInvite = useCallback(() => {
     if (!projectName) return;
+    setGeneratedExpire(expireOption);
     dispatch(
       createInviteAsync({
         projectName,
@@ -97,7 +101,14 @@ export function InviteLink() {
           </Modal.Top>
           <Modal.Content>
             <div className="form_group">
-              <label htmlFor="expire" className="form_label">
+              <p className="form_label">Role</p>
+              <p style={{ marginTop: '6px', fontSize: '13px', lineHeight: '18px', color: 'var(--gray-700)' }}>
+                <strong>Member</strong>. Owners and Admins can change the role after the person joins.
+              </p>
+            </div>
+
+            <div className="form_group" style={{ marginTop: '20px' }}>
+              <label htmlFor="inviteExpire" className="form_label">
                 Expiration
               </label>
               <Popover opened={expireDropdownOpen} onChange={setExpireDropdownOpen}>
@@ -105,6 +116,7 @@ export function InviteLink() {
                   <Popover.Target>
                     <Button
                       type="button"
+                      id="inviteExpire"
                       outline
                       disabled={createInviteStatus.status === 'loading'}
                       style={{ width: '100%', justifyContent: 'space-between' }}
@@ -139,16 +151,18 @@ export function InviteLink() {
               </Popover>
             </div>
 
-            {createInviteStatus.error && <p className="text_error">{createInviteStatus.error}</p>}
+            {createInviteStatus.error && (
+              <p className="text_error" role="alert">
+                {createInviteStatus.error}
+              </p>
+            )}
 
             <div className="form_group" style={{ marginTop: '20px' }}>
-              <label htmlFor="expire" className="form_label">
-                Invite Link
-              </label>
+              <p className="form_label">Invite Link</p>
 
               {inviteURL === '' && (
-                <p style={{ marginTop: '6px', fontSize: '13px', lineHeight: '18px', color: 'var(--gray-500)' }}>
-                  Click the "Generate" button to create an invitation link.
+                <p style={{ marginTop: '6px', fontSize: '13px', lineHeight: '18px', color: 'var(--gray-700)' }}>
+                  Choose an expiration, then generate a link to share.
                 </p>
               )}
               {inviteURL && (
@@ -161,7 +175,13 @@ export function InviteLink() {
                       <CopyButton value={inviteURL} timeout={1000}>
                         {({ copied, copy }) => (
                           <>
-                            <Button icon={<Icon type="copy" />} outline onClick={copy} />
+                            <Button
+                              type="button"
+                              icon={<Icon type="copy" />}
+                              outline
+                              onClick={copy}
+                              aria-label="Copy invite link"
+                            />
                             {copied && (
                               <div className="toast_box shadow_l">
                                 <Icon type="check" />
@@ -173,26 +193,61 @@ export function InviteLink() {
                       </CopyButton>
                     </div>
                   </div>
-                  <p style={{ marginTop: '8px', fontSize: '13px', lineHeight: '18px', color: 'var(--gray-500)' }}>
-                    Share this link to invite someone to the project. Anyone with the link can request to join.
+                  <p
+                    role="status"
+                    style={{ marginTop: '8px', fontSize: '13px', lineHeight: '18px', color: 'var(--gray-700)' }}
+                  >
+                    Anyone who opens this link and signs in joins the project as a Member right away, until the link
+                    expires in {generatedExpireLabel}. Share it only with people you want in the project.
                   </p>
                 </>
               )}
             </div>
           </Modal.Content>
           <Modal.Bottom>
-            <Button type="button" onClick={closeModal} outline>
-              Close
-            </Button>
-            <Button
-              type="button"
-              color="primary"
-              onClick={handleCreateInvite}
-              disabled={!projectName || createInviteStatus.status === 'loading'}
-              style={{ borderColor: 'var(--orange-dark)' }}
-            >
-              {createInviteStatus.status === 'loading' ? 'Generating...' : 'Generate'}
-            </Button>
+            <Button.Box fullWidth>
+              {/* Once a link exists, Copy is the main action; the dialog still closes with X or Escape. */}
+              {!inviteURL && (
+                <Button type="button" onClick={closeModal} outline>
+                  Close
+                </Button>
+              )}
+              {inviteURL ? (
+                <>
+                  <Button
+                    type="button"
+                    outline
+                    onClick={handleCreateInvite}
+                    disabled={!projectName || createInviteStatus.status === 'loading'}
+                  >
+                    {createInviteStatus.status === 'loading' ? 'Generating...' : 'Generate new link'}
+                  </Button>
+                  <CopyButton value={inviteURL} timeout={1500}>
+                    {({ copied, copy }) => (
+                      <Button
+                        type="button"
+                        color="primary"
+                        icon={<Icon type={copied ? 'check' : 'copy'} />}
+                        onClick={copy}
+                        style={{ borderColor: 'var(--orange-dark)' }}
+                      >
+                        <span aria-live="polite">{copied ? 'Copied' : 'Copy link'}</span>
+                      </Button>
+                    )}
+                  </CopyButton>
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  color="primary"
+                  onClick={handleCreateInvite}
+                  disabled={!projectName || createInviteStatus.status === 'loading'}
+                  style={{ borderColor: 'var(--orange-dark)' }}
+                >
+                  {createInviteStatus.status === 'loading' ? 'Generating...' : 'Generate link'}
+                </Button>
+              )}
+            </Button.Box>
           </Modal.Bottom>
         </Modal>
       )}
