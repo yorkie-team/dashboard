@@ -29,6 +29,7 @@ import {
   restoreRevision,
   RevisionSummary,
 } from 'api';
+import { handledError } from './handledError';
 
 export interface DocumentsState {
   list: {
@@ -100,11 +101,11 @@ export const listDocumentsAsync = createAppThunk(
 
 export const getDocumentAsync = createAppThunk(
   'documents/getDocument',
-  async (params: { documentKey: string }): Promise<DocumentSummary> => {
+  handledError(async (params: { documentKey: string }): Promise<DocumentSummary> => {
     const { documentKey } = params;
     const document = await getDocument(documentKey);
     return document;
-  },
+  }),
 );
 
 export const searchDocumentsAsync = createAppThunk(
@@ -127,10 +128,10 @@ export const searchDocumentsAsync = createAppThunk(
 
 export const removeDocumentByAdminAsync = createAppThunk(
   'documents/removeDocumentByAdmin',
-  async (params: { documentKey: string; force: boolean }): Promise<void> => {
+  handledError(async (params: { documentKey: string; force: boolean }): Promise<void> => {
     const { documentKey, force } = params;
     await removeDocumentByAdmin(documentKey, force);
-  },
+  }),
 );
 
 export const compactDocumentAsync = createAppThunk(
@@ -172,10 +173,10 @@ export const getRevisionAsync = createAppThunk(
 
 export const restoreRevisionAsync = createAppThunk(
   'documents/restoreRevision',
-  async (params: { projectName: string; documentKey: string; revisionId: string }): Promise<void> => {
+  handledError(async (params: { projectName: string; documentKey: string; revisionId: string }): Promise<void> => {
     const { projectName, documentKey, revisionId } = params;
     await restoreRevision(projectName, documentKey, revisionId);
-  },
+  }),
 );
 
 export const getPaginationData = <T extends {}>(params: {
@@ -270,9 +271,12 @@ export const documentSlice = createSlice({
         state.revisions.list = revisions;
       }
 
-      state.revisions.totalCount = totalCount;
+      // NOTE: The server may report the page length as totalCount, so a full
+      // page also means older revisions may exist.
+      state.revisions.totalCount = Math.max(totalCount, state.revisions.list.length);
       state.revisions.offset = state.revisions.list.length;
-      state.revisions.hasMore = state.revisions.list.length < totalCount;
+      state.revisions.hasMore =
+        state.revisions.list.length < totalCount || revisions.length >= action.meta.arg.pageSize;
     });
     builder.addCase(listRevisionsAsync.rejected, (state, action) => {
       const isAppend = action.meta.arg.append;

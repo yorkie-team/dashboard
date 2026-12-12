@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fromUnixTime, format } from 'date-fns';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from 'app/hooks';
@@ -23,15 +23,26 @@ import { selectDocumentDetail, getDocumentAsync, removeDocumentByAdminAsync, com
 import { selectCurrentProject } from 'features/projects/projectsSlice';
 import { Icon, Button, CodeBlock, CopyButton, Popover, Dropdown, Modal } from 'components';
 import { formatNumber, humanFileSize } from 'utils/format';
+import { RPCStatusCode } from 'api/types';
+import { getErrorCode, getErrorMessage } from './handledError';
+
+// schemaPath returns the schema page of a `name@version` schema key.
+function schemaPath(projectName: string, schemaKey: string): string {
+  const at = schemaKey.lastIndexOf('@');
+  const name = at > 0 ? schemaKey.slice(0, at) : schemaKey;
+  return `/projects/${encodeURIComponent(projectName)}/schemas/${encodeURIComponent(name)}`;
+}
 
 export function DocumentDetail() {
   const navigate = useNavigate();
-  const { document } = useAppSelector(selectDocumentDetail);
+  const { document: loadedDocument, status } = useAppSelector(selectDocumentDetail);
   const { project: currentProject } = useAppSelector(selectCurrentProject);
   const { use24HourClock } = useAppSelector(selectPreferences);
   const dispatch = useAppDispatch();
   const params = useParams();
   const documentKey = params.documentKey || '';
+  // The store keeps the previous document until the next one arrives, so show only the one this route asks for.
+  const document = loadedDocument?.key === documentKey ? loadedDocument : null;
   // NOTE(chacha912): Re-formatting a large root on every render is costly, so
   // only redo it when the document itself changes.
   const documentJSONStr = useMemo(
@@ -44,6 +55,10 @@ export function DocumentDetail() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isCompactModalOpen, setIsCompactModalOpen] = useState(false);
   const [compactSuccess, setCompactSuccess] = useState(false);
+  const [loadError, setLoadError] = useState<{ code: RPCStatusCode | null; message: string } | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<Date | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     if (compactSuccess) {
@@ -52,14 +67,59 @@ export function DocumentDetail() {
     }
   }, [compactSuccess]);
 
+  const fetchDocument = useCallback(async () => {
+    setLoadError(null);
+    const result = await dispatch(getDocumentAsync({ documentKey }));
+    if (getDocumentAsync.rejected.match(result)) {
+      setLoadError({ code: getErrorCode(result.payload), message: getErrorMessage(result.payload) });
+      return;
+    }
+    setFetchedAt(new Date());
+  }, [dispatch, documentKey]);
+
+  const projectName = currentProject?.name;
   useEffect(() => {
-    if (!currentProject || !documentKey) return;
+    if (!projectName || !documentKey) return;
 
-    dispatch(getDocumentAsync({ documentKey }));
-  }, [dispatch, currentProject, documentKey]);
+    fetchDocument();
+  }, [fetchDocument, projectName, documentKey]);
 
-  if (!document) {
-    return null;
+  if (!document || loadError) {
+    return (
+      <div className="detail_content">
+        <div className="document_header">
+          <div className="title_box">
+            <Link to="../" className="btn_back" aria-label="Back to documents">
+              <Icon type="arrowBack" />
+            </Link>
+            <div className="title_inner">
+              <strong className="title">{documentKey}</strong>
+            </div>
+          </div>
+        </div>
+        {loadError ? (
+          <div className="placeholder_box no_bg" role="alert">
+            <p className="desc">
+              {loadError.code === RPCStatusCode.NOT_FOUND
+                ? `No document with key "${documentKey}" in this project.`
+                : `Could not load this document: ${loadError.message}`}
+            </p>
+            <Button.Box>
+              <Button outline size="sm" icon={<Icon type="repeat" />} onClick={fetchDocument}>
+                Retry
+              </Button>
+              <Button as="link" href="../" outline size="sm">
+                Back to documents
+              </Button>
+            </Button.Box>
+          </div>
+        ) : (
+          <div className="placeholder_box no_bg" role="status">
+            <p className="desc">{status === 'loading' ? 'Loading document…' : ''}</p>
+          </div>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -108,6 +168,25 @@ export function DocumentDetail() {
               </span>
             </div>
 
+            <div className="btn_refresh_box">
+              {fetchedAt && (
+                <span className="date" aria-live="polite">
+                  {status === 'loading'
+                    ? 'Refreshing…'
+                    : `As of ${format(fetchedAt, use24HourClock ? 'HH:mm:ss' : 'h:mm:ss a')}`}
+                </span>
+              )}
+              <Button
+                outline
+                size="sm"
+                icon={<Icon type="repeat" />}
+                onClick={fetchDocument}
+                disabled={status === 'loading'}
+              >
+                Refresh
+              </Button>
+            </div>
+
             <Popover opened={opened} onChange={setOpened}>
               <Popover.Target>
                 <button type="button" className="btn btn_more" aria-label="More actions">
@@ -140,6 +219,7 @@ export function DocumentDetail() {
                     </Dropdown.Item>
                     <Dropdown.Item
                       onClick={() => {
+                        setDeleteError(null);
                         setIsModalOpen(true);
                       }}
                     >
@@ -170,33 +250,48 @@ export function DocumentDetail() {
               <Icon type="play" />
               History
             </Link>
-            {document.schemaKey && (
-              <span className="badge">
+            {document.schemaKey && currentProject && (
+              <Link
+                to={schemaPath(currentProject.name, document.schemaKey)}
+                className="badge"
+                style={{ textDecoration: 'none' }}
+                aria-label={`Schema ${document.schemaKey}`}
+              >
                 <Icon type="viewList" />
                 {document.schemaKey}
-              </span>
+              </Link>
             )}
           </div>
           <div className="box_right">
             <Button
               icon={<Icon type="branch" />}
               color="toggle"
+              size="sm"
               onClick={() => setShowContent('root')}
               isActive={showContent === 'root'}
-              aria-label="Show document root"
-            />
+            >
+              Root
+            </Button>
             <Button
               icon={<Icon type="addMember" />}
               color="toggle"
+              size="sm"
               onClick={() => setShowContent('presence')}
               isActive={showContent === 'presence'}
-              aria-label="Show presences"
-            />
+            >
+              Presences
+            </Button>
             <div className="btn_area">
-              <CopyButton value={document?.root || ''} timeout={1000}>
+              <CopyButton value={showContent === 'root' ? documentJSONStr : presencesJSONStr} timeout={1000}>
                 {({ copied, copy }) => (
                   <>
-                    <Button icon={<Icon type="copy" />} color="toggle" outline onClick={copy} aria-label="Copy document" />
+                    <Button
+                      icon={<Icon type="copy" />}
+                      color="toggle"
+                      outline
+                      onClick={copy}
+                      aria-label={showContent === 'root' ? 'Copy root JSON' : 'Copy presences JSON'}
+                    />
                     {copied && (
                       <div className="toast_box shadow_l">
                         <Icon type="check" />
@@ -226,7 +321,17 @@ export function DocumentDetail() {
             <Icon type="alert" className="red_0" />
           </Modal.Top>
           <Modal.Content>
-            <Modal.Title>Are you sure you want to delete this document?</Modal.Title>
+            <Modal.Title>Delete document "{documentKey}"?</Modal.Title>
+            <Modal.Description>
+              {document.attachedClients > 0
+                ? `${formatNumber(document.attachedClients)} client(s) are attached to this document.`
+                : 'No clients are attached to this document.'}
+            </Modal.Description>
+            {deleteError && (
+              <p className="document_modal_error" role="alert">
+                {deleteError}
+              </p>
+            )}
           </Modal.Content>
           <Modal.Bottom>
             <Button.Box fullWidth>
@@ -240,12 +345,24 @@ export function DocumentDetail() {
               </Button>
               <Button
                 color="danger"
+                disabled={isDeleting}
                 onClick={async () => {
-                  await dispatch(removeDocumentByAdminAsync({ documentKey: documentKey, force: false }));
+                  setIsDeleting(true);
+                  setDeleteError(null);
+                  const result = await dispatch(removeDocumentByAdminAsync({ documentKey: documentKey, force: false }));
+                  setIsDeleting(false);
+                  if (removeDocumentByAdminAsync.rejected.match(result)) {
+                    setDeleteError(
+                      getErrorCode(result.payload) === RPCStatusCode.FAILED_PRECONDITION
+                        ? 'Not deleted: clients are still attached to this document.'
+                        : `Not deleted: ${getErrorMessage(result.payload)}`,
+                    );
+                    return;
+                  }
                   navigate(`..`, { replace: true });
                 }}
               >
-                Yes, delete
+                {isDeleting ? 'Deleting…' : 'Yes, delete'}
               </Button>
             </Button.Box>
           </Modal.Bottom>

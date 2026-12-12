@@ -258,7 +258,7 @@
     .date {
       flex: none;
       padding-bottom: 3px;
-      @include mixins-lib.rfonts(8, 8, 400);
+      @include mixins-lib.rfonts(12, 16, 400);
       color: var(--gray-700);
     }
   }
