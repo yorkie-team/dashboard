@@ -19,7 +19,15 @@ import { RevisionSummary } from 'api';
 import reducer, { listRevisionsAsync } from './documentsSlice';
 
 const makeRevisions = (count: number): Array<RevisionSummary> =>
-  Array.from({ length: count }, (_, i) => ({ id: `${i}`, label: '', description: '', snapshot: '', createdAt: 0 }));
+  Array.from({ length: count }, (_, i) => ({
+    id: `${i}`,
+    label: '',
+    description: '',
+    snapshot: '',
+    createdAt: 0,
+    serverSeq: 0,
+    epoch: 0,
+  }));
 
 const fulfilled = (revisions: Array<RevisionSummary>, totalCount: number, pageSize: number, append = false) =>
   listRevisionsAsync.fulfilled({ revisions, totalCount, append }, 'req', {
