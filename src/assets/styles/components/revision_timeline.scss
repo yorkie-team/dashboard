@@ -25,6 +25,12 @@ $block-min: 16px;
 $block-gap: 4px;
 
 .revision_timeline {
+  --rt-range-line: var(--ink-on-accent);
+
+  .darkmode & {
+    --rt-range-line: var(--orange-0);
+  }
+
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -113,8 +119,8 @@ $block-gap: 4px;
 
   // Every state differs from its neighbors by more than hue: the shown
   // revision carries a bar along the bottom, the compared one is hollow, a
-  // pending start is dashed, and the band is lighter (light) or darker (dark)
-  // than the default blocks.
+  // pending start is dashed, and the band between them is underlined so the
+  // range reads as one line from base to target.
   &_block {
     flex: 1 1 0;
     min-width: $block-min;
@@ -135,8 +141,12 @@ $block-gap: 4px;
       outline-offset: 2px;
     }
 
+    // In light mode no orange fill differs from the gray blocks by 3:1, so
+    // the underline carries the band (7.2:1 against them). In dark mode the
+    // fill already does (3.8:1) and the underline only keeps the shape.
     &.is_in_range {
       background-color: var(--orange-alpha-light);
+      box-shadow: inset 0 -4px 0 var(--rt-range-line);
     }
 
     &.is_compared {
