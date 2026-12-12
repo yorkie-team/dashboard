@@ -29,8 +29,7 @@ import { selectCurrentProject } from 'features/projects/projectsSlice';
 import { Button, SearchBar, Icon, Checkbox, Modal } from 'components';
 import { selectPreferences } from 'features/users/usersSlice';
 import { formatNumber } from '../../utils/format';
-import { RPCStatusCode } from 'api/types';
-import { getErrorCode, getErrorMessage } from './handledError';
+import { getErrorMessage, isDocumentAttached } from './handledError';
 
 // Keep in step with DOCUMENTS_LIMIT in documentsSlice.ts.
 const PAGE_SIZE = 15;
@@ -119,10 +118,7 @@ export function DocumentList({ isDetailOpen = false }: { isDetailOpen?: boolean 
         if (!removeDocumentByAdminAsync.rejected.match(result)) return { key: docKey, error: null };
         return {
           key: docKey,
-          error:
-            getErrorCode(result.payload) === RPCStatusCode.FAILED_PRECONDITION
-              ? 'clients are still attached'
-              : getErrorMessage(result.payload),
+          error: isDocumentAttached(result.payload) ? 'clients are still attached' : getErrorMessage(result.payload),
         };
       }),
     );

@@ -58,3 +58,12 @@ export function getErrorMessage(payload: unknown): string {
   if (!(error instanceof Error)) return 'Unknown error';
   return error.message.replace(/^\[[a-z_]+\]\s*/, '');
 }
+
+// isDocumentAttached tells whether a rejected delete failed because clients
+// are still attached. It trusts the server's error code and falls back to the
+// status code only when the server sends none.
+export function isDocumentAttached(payload: unknown): boolean {
+  const error = (payload as { error?: unknown } | undefined)?.error;
+  if (error instanceof RPCError && error.errorCode) return error.errorCode === 'ErrDocumentAttached';
+  return getErrorCode(payload) === RPCStatusCode.FAILED_PRECONDITION;
+}

@@ -24,7 +24,7 @@ import { selectCurrentProject } from 'features/projects/projectsSlice';
 import { Icon, Button, CodeBlock, CopyButton, Popover, Dropdown, Modal } from 'components';
 import { formatNumber, humanFileSize } from 'utils/format';
 import { RPCStatusCode } from 'api/types';
-import { getErrorCode, getErrorMessage } from './handledError';
+import { getErrorCode, getErrorMessage, isDocumentAttached } from './handledError';
 
 // schemaPath returns the schema page of a `name@version` schema key.
 function schemaPath(projectName: string, schemaKey: string): string {
@@ -358,7 +358,7 @@ export function DocumentDetail() {
                   setIsDeleting(false);
                   if (removeDocumentByAdminAsync.rejected.match(result)) {
                     setDeleteError(
-                      getErrorCode(result.payload) === RPCStatusCode.FAILED_PRECONDITION
+                      isDocumentAttached(result.payload)
                         ? 'Not deleted: clients are still attached to this document.'
                         : `Not deleted: ${getErrorMessage(result.payload)}`,
                     );
