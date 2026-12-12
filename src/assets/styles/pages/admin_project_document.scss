@@ -592,7 +592,7 @@
   .changes_filter_error {
     margin-top: variables.$spacing_8;
     @include mixins-lib.rfonts(12, 16);
-    color: var(--red-0);
+    color: var(--red-ink);
   }
 
   .changes_range {

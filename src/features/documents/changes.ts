@@ -29,7 +29,15 @@ export function formatOperationCounts(counts: Record<string, number>): string {
 export const MAX_CLIENT_KEYS = 100;
 
 // parseClientKeys splits a filter input into distinct client keys. Keys are
-// separated by commas or whitespace.
+// separated by commas and trimmed, so a key may contain spaces; a key that
+// contains a comma cannot be entered.
 export function parseClientKeys(input: string): Array<string> {
-  return Array.from(new Set(input.split(/[\s,]+/).filter((key) => key !== '')));
+  return Array.from(
+    new Set(
+      input
+        .split(',')
+        .map((key) => key.trim())
+        .filter((key) => key !== ''),
+    ),
+  );
 }

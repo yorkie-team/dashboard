@@ -29,8 +29,12 @@ describe('formatOperationCounts', () => {
 });
 
 describe('parseClientKeys', () => {
-  it('splits on commas and whitespace and drops duplicates', () => {
-    expect(parseClientKeys(' alice, bob  carol,,alice ')).toEqual(['alice', 'bob', 'carol']);
+  it('splits on commas, trims, and drops empties and duplicates', () => {
+    expect(parseClientKeys(' alice, bob ,,alice ')).toEqual(['alice', 'bob']);
     expect(parseClientKeys('   ')).toEqual([]);
+  });
+
+  it('keeps spaces inside a key', () => {
+    expect(parseClientKeys('alice smith, agent-summarizer')).toEqual(['alice smith', 'agent-summarizer']);
   });
 });

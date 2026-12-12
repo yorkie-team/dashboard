@@ -84,14 +84,20 @@ export function DocumentChanges() {
     [documentKey, anchor],
   );
 
-  useEffect(() => {
-    dispatch(resetChanges());
-  }, [dispatch, currentProject?.id, documentKey]);
+  // The project in the route decides which credentials ListChanges uses (via
+  // the interceptor); only fetch once the selected project matches it, so a
+  // stale project after browser navigation never answers for another one.
+  const routeProject = params.projectName;
+  const projectReady = !!currentProject && currentProject.name === routeProject;
 
   useEffect(() => {
-    if (!currentProject || !documentKey) return;
+    dispatch(resetChanges());
+  }, [dispatch, routeProject, currentProject?.id, documentKey]);
+
+  useEffect(() => {
+    if (!projectReady || !documentKey) return;
     dispatch(listChangesAsync({ query: buildQuery(clientKeys) }));
-  }, [dispatch, currentProject, documentKey, buildQuery, clientKeys]);
+  }, [dispatch, projectReady, documentKey, buildQuery, clientKeys]);
 
   const handleFilterSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -137,7 +143,7 @@ export function DocumentChanges() {
 
       <div className="changes_toolbar">
         <SearchBar
-          placeholder="Filter by client keys (comma separated)"
+          placeholder="Filter by client keys (comma separated, spaces allowed)"
           autoComplete="off"
           value={filterInput}
           onChange={(e) => {
