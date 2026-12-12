@@ -1,0 +1,195 @@
+/*
+ * Copyright 2026 The Yorkie Authors. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+@use '../base/mixins-lib';
+@use '../base/variables';
+
+// The document History page: the revision timeline above, the snapshot or the
+// comparison below.
+.history_page {
+  .revision_slider_container {
+    flex-shrink: 0;
+    padding: variables.$spacing_24 20px;
+
+    @include mixins-lib.mobileStart() {
+      padding: variables.$spacing_16 0;
+    }
+  }
+
+  .revision_info {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    // A long label and the count wrap onto separate lines instead of overflowing.
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-bottom: 12px;
+    // Holds one line while the revisions load, so the timeline below does not move.
+    min-height: 18px;
+    line-height: 18px;
+  }
+
+  .revision_title {
+    min-width: 0;
+    @include mixins-lib.rfonts(13, 18, 600);
+    color: var(--gray-900);
+    overflow-wrap: anywhere;
+  }
+
+  .revision_date {
+    margin-left: 12px;
+    @include mixins-lib.rfonts(12, 18);
+    color: var(--gray-700);
+  }
+
+  .revision_count {
+    // Stays on one line beside a long revision label.
+    flex: none;
+    margin-left: auto;
+    @include mixins-lib.rfonts(12, 18);
+    color: var(--gray-700);
+    white-space: nowrap;
+  }
+
+  .revision_range_toggle {
+    flex: none;
+    @include mixins-lib.rfonts(12, 18);
+  }
+
+  .no_revisions {
+    padding: 20px;
+    text-align: center;
+    color: var(--gray-700);
+  }
+
+  // The code area fills the rest of the page but never gets shorter than this.
+  // It scrolls on its own, so the jump bar stays at its top.
+  .revision_detail {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: max(60vh, 360px);
+    padding-bottom: variables.$spacing_24;
+  }
+
+  .revision_detail .codeblock_header {
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 48px;
+
+    .box_left {
+      flex-direction: row;
+      min-height: 24px;
+    }
+
+    .box_right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+  }
+
+  .revision_detail .codeblock {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .revision_description {
+    @include mixins-lib.rfonts(13, 18);
+    color: var(--gray-700);
+  }
+
+  .history_change_range {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    @include mixins-lib.rfonts(13, 18);
+    color: var(--gray-800);
+  }
+
+  // Links to the Changes view and inline actions share one text-link style.
+  .history_text_link {
+    padding: 0;
+    @include mixins-lib.rfonts(12, 18, 600);
+    color: var(--gray-900);
+    text-decoration: underline;
+    text-decoration-color: var(--blue-0);
+    text-underline-offset: 3px;
+
+    &:disabled {
+      color: var(--gray-700);
+      text-decoration: none;
+    }
+  }
+
+  .empty_state .history_text_link {
+    margin-left: 8px;
+  }
+
+  // The three views read as one control, apart from the toggles beside it.
+  .history_view_switch {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--gray-300);
+    border-radius: 6px;
+    background: var(--gray-000);
+  }
+
+  .loading_overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--gray-000);
+    opacity: 0.9;
+  }
+
+  .loading_text {
+    text-align: center;
+    color: var(--gray-700);
+  }
+
+  .restore_error {
+    margin-top: 12px;
+    @include mixins-lib.rfonts(13, 18);
+    color: var(--red-ink);
+  }
+
+  // Long values wrap instead of scrolling sideways. Virtualized (very large)
+  // snapshots keep one line per row.
+  .codeblock.is_wrap .prism-code:not(.is_virtualized) {
+    width: 100%;
+
+    .token {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .empty_state {
+    padding: 20px;
+    text-align: center;
+    color: var(--gray-700);
+  }
+}
