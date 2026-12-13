@@ -208,3 +208,25 @@
     color: var(--gray-800);
   }
 }
+
+// History: the document title with a Revisions | Changes switch on its right.
+// Below PC the switch wraps under the title.
+.document_header.document_history_header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: variables.$spacing_8 variables.$spacing_16;
+
+  .title_box {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-right: 0;
+  }
+
+  .history_tabs {
+    display: flex;
+    flex: none;
+    gap: 4px;
+  }
+}
