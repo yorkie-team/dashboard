@@ -57,8 +57,9 @@ const VIRTUALIZE_MIN_LENGTH = 100 * 1024;
 const LINE_HEIGHT = 24;
 const OVERSCAN_LINES = 50;
 
+// The body's overflow passes to the viewport, so reaching it means the window scrolls.
 function getScrollParent(el: HTMLElement): HTMLElement | Window {
-  for (let node = el.parentElement; node; node = node.parentElement) {
+  for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
     if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
   }
   return window;

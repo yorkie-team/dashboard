@@ -25,7 +25,9 @@ import {
   hunkStartRows,
   openFolds,
   isSideBySideRowChanged,
+  jumpScrollTop,
   rowLabel,
+  stickyCover,
   summarizeCounts,
   tooLargeMessage,
   wasText,
@@ -193,5 +195,24 @@ describe('render cap', () => {
   it('counts expanded folds as rows', () => {
     expect(capRows(openFolds(segments, new Set([4])), 3000).total).toEqual(16);
     expect(capNote(3000, 12345)).toEqual('Showing the first 3,000 of 12,345 rows.');
+  });
+});
+
+describe('jump scroll target', () => {
+  it('adds the resolved sticky top to the bar and header heights', () => {
+    expect(stickyCover('112px', 37, 29)).toEqual(178);
+    expect(stickyCover('-8px', 37, 0)).toEqual(29);
+    expect(stickyCover('auto', 37, 0)).toEqual(37);
+  });
+
+  it('lands the row below the sticky chrome with context', () => {
+    // Window: row 900px down the viewport, page scrolled 1000px, 178px covered, 48px context.
+    expect(jumpScrollTop(1000, 900, 0, 178, 48)).toEqual(1674);
+    // Element scroller whose top edge sits 200px down the viewport.
+    expect(jumpScrollTop(300, 650, 200, 37, 48)).toEqual(665);
+  });
+
+  it('never scrolls above the top', () => {
+    expect(jumpScrollTop(0, 100, 0, 178, 48)).toEqual(0);
   });
 });

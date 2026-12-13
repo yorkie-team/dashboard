@@ -47,19 +47,23 @@
   }
 
   // Jump bar
-  // .codeblock pads its scrollport by 8px; the bar pulls up into that padding
-  // and sticks there so nothing scrolls past above it.
+  // The page sets --rd-sticky-top (under its header and toolbar) and
+  // --rd-bar-pull. Without them, inside a scrolling .codeblock that pads its
+  // scrollport by 8px, the bar pulls up into that padding and sticks there so
+  // nothing scrolls past above it. No ancestor up to the scroller may set
+  // overflow (clip is fine), or the bar sticks to that box instead.
+  // z-index stays under the page toolbar (3) and above rows and the split header.
   .rd_jumpbar {
     position: sticky;
-    top: -(variables.$spacing_8);
+    top: var(--rd-sticky-top, -#{variables.$spacing_8});
     left: 0;
-    z-index: 1;
+    z-index: 2;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: variables.$spacing_8;
     padding: variables.$spacing_8 variables.$spacing_16;
-    margin-top: -(variables.$spacing_8);
+    margin-top: var(--rd-bar-pull, -#{variables.$spacing_8});
     border-bottom: 1px solid var(--gray-300);
     background: var(--gray-000);
   }
@@ -138,6 +142,15 @@
     }
   }
 
+  // Without wrapping, long lines scroll sideways inside .rd_scroll only, below
+  // the jump bar. overflow-y: hidden keeps it from scrolling vertically; the
+  // page does that. Split view always wraps (RevisionDiffView adds .is_wrap):
+  // its header has to stick to the page, which this box would prevent.
+  &:not(.is_wrap) .rd_scroll {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
   // Body grid: rows share the column tracks through subgrid, so line numbers
   // line up and a row's fill spans the full width.
   .rd_body {
@@ -147,10 +160,6 @@
 
     &.is_unified {
       grid-template-columns: auto auto auto minmax(max-content, 1fr);
-    }
-
-    &.is_split {
-      grid-template-columns: auto auto minmax(max-content, 1fr) auto auto minmax(max-content, 1fr);
     }
   }
 
@@ -184,7 +193,7 @@
 
   .rd_split_header {
     position: sticky;
-    top: calc(var(--rd-bar-height, 0px) - #{variables.$spacing_8});
+    top: calc(var(--rd-sticky-top, -#{variables.$spacing_8}) + var(--rd-bar-height, 0px));
     z-index: 1;
     border-bottom: 1px solid var(--gray-300);
     background: var(--gray-50);

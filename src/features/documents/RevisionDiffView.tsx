@@ -38,9 +38,11 @@ import {
   foldUnchanged,
   hunkStartRows,
   isSideBySideRowChanged,
+  jumpScrollTop,
   openFolds,
   rowLabel,
   sideLabel,
+  stickyCover,
   summarizeCounts,
   tooLargeMessage,
   wasText,
@@ -51,7 +53,7 @@ export type RevisionDiffViewProps = {
   layout: 'unified' | 'split';
   oldLabel: string; // e.g. "Revision 7 · title · Dec 12, 11:02 PM"
   newLabel: string;
-  wrapLines: boolean;
+  wrapLines: boolean; // split always wraps: a stuck header cannot scroll sideways with its columns
 };
 
 // Chips past this many collapse into "+N more"; folds keep the body short anyway.
@@ -67,8 +69,9 @@ function prefersReducedMotion(): boolean {
 
 // getScrollParent finds the nearest ancestor that actually scrolls; one with
 // overflow: auto that fits its content is skipped.
+// The body's overflow passes to the viewport, so reaching it means the window scrolls.
 function getScrollParent(el: HTMLElement): HTMLElement | null {
-  for (let node = el.parentElement; node; node = node.parentElement) {
+  for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
     if (node.scrollHeight > node.clientHeight && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
   }
   return null;
@@ -313,17 +316,25 @@ export function RevisionDiffView({ result, layout, oldLabel, newLabel, wrapLines
       return;
     }
     const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    const bar = barRef.current;
+    const barHeight = bar?.offsetHeight ?? 0;
+    const headerHeight = root.querySelector<HTMLElement>('.rd_split_header')?.offsetHeight ?? 0;
     const parent = getScrollParent(root);
     if (parent) {
       // The page can scroll too: bring the whole code area into view first, so
-      // a hunk near its end is not left below the window.
+      // a hunk near its end is not left below the window. The bar sticks at the
+      // scroller's padding edge, so only its height covers rows.
       parent.scrollIntoView({ block: 'nearest', behavior });
-      const covered =
-        (barRef.current?.offsetHeight ?? 0) + (root.querySelector<HTMLElement>('.rd_split_header')?.offsetHeight ?? 0);
-      const top = target.getBoundingClientRect().top - parent.getBoundingClientRect().top + parent.scrollTop - covered;
-      parent.scrollTo({ top: Math.max(0, top - JUMP_CONTEXT_PX), behavior });
+      const rowTop = target.getBoundingClientRect().top;
+      const parentTop = parent.getBoundingClientRect().top;
+      const top = jumpScrollTop(parent.scrollTop, rowTop, parentTop, barHeight + headerHeight, JUMP_CONTEXT_PX);
+      parent.scrollTo({ top, behavior });
     } else {
-      target.scrollIntoView({ block: 'center', behavior });
+      // The window scrolls: the bar sticks at its resolved `top` (under the page
+      // header and toolbar), so rows hide behind everything above its bottom edge.
+      const covered = stickyCover(bar ? getComputedStyle(bar).top : '0', barHeight, headerHeight);
+      const rowTop = target.getBoundingClientRect().top;
+      window.scrollTo({ top: jumpScrollTop(window.scrollY, rowTop, 0, covered, JUMP_CONTEXT_PX), behavior });
     }
     // Keyboard and screen-reader users land on the hunk; the scroll above already placed it.
     target.focus({ preventScroll: true });
@@ -337,7 +348,9 @@ export function RevisionDiffView({ result, layout, oldLabel, newLabel, wrapLines
     jumpTo(hunkIndex);
   });
 
-  const className = `revision_diff is_${layout}${wrapLines ? ' is_wrap' : ''}`;
+  // Each split column is half as wide, and its sticky header could not follow a sideways scroll.
+  const wrap = wrapLines || layout === 'split';
+  const className = `revision_diff is_${layout}${wrap ? ' is_wrap' : ''}`;
 
   if (result === null) {
     return (
@@ -395,16 +408,19 @@ export function RevisionDiffView({ result, layout, oldLabel, newLabel, wrapLines
         </ul>
         <span className="rd_summary">{summarizeCounts(diff.counts)}</span>
       </div>
-      <DiffBody
-        diff={diff}
-        layout={layout}
-        emphasis={emphasis}
-        listLabel={`Differences from ${oldLabel} to ${newLabel}`}
-        oldLabel={oldLabel}
-        newLabel={newLabel}
-        showAll={showAll}
-        onShowAll={() => setShowAll(true)}
-      />
+      {/* Without wrapping, only this box scrolls sideways; the jump bar above stays outside it to keep sticking. */}
+      <div className="rd_scroll">
+        <DiffBody
+          diff={diff}
+          layout={layout}
+          emphasis={emphasis}
+          listLabel={`Differences from ${oldLabel} to ${newLabel}`}
+          oldLabel={oldLabel}
+          newLabel={newLabel}
+          showAll={showAll}
+          onShowAll={() => setShowAll(true)}
+        />
+      </div>
     </div>
   );
 }

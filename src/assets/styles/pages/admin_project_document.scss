@@ -568,10 +568,26 @@
     border-radius: 4px;
   }
 
-  // History takes the full width. When the window is too short for the code
-  // area's minimum height, the code area overflows and the detail area scrolls.
+  // Revisions take the full width and grow with their content, so the window
+  // is the only vertical scroller, as on the list pages.
+  .container:has(> .content > .document_detail_area > .history_page) {
+    height: auto;
+    min-height: calc(100vh - 112px);
+
+    @include mixins-lib.tabletStart() {
+      min-height: calc(100vh - 118px);
+    }
+  }
+
+  .document_detail_area:has(> .history_page) {
+    height: auto;
+    overflow-y: visible;
+  }
+
   .detail_content.history_page {
+    display: block;
     width: 100%;
+    height: auto;
     padding-left: 0;
   }
 

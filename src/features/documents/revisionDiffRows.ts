@@ -178,3 +178,24 @@ export function capRows(
 export function capNote(shown: number, total: number): string {
   return `Showing the first ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows.`;
 }
+
+// stickyCover is how far the stuck jump bar (and split header) reach down from
+// the top of the scroller: the bar's resolved `top` plus both heights. A `top`
+// that does not resolve to pixels counts as 0.
+export function stickyCover(top: string, barHeight: number, headerHeight: number): number {
+  const offset = Number.parseFloat(top);
+  return (Number.isFinite(offset) ? offset : 0) + barHeight + headerHeight;
+}
+
+// jumpScrollTop is the scroll offset that lands a row `context` pixels below
+// the sticky chrome. `rowTop` and `viewportTop` are client coordinates of the
+// row and of the scroller's top edge (0 for the window).
+export function jumpScrollTop(
+  scrollTop: number,
+  rowTop: number,
+  viewportTop: number,
+  covered: number,
+  context: number,
+): number {
+  return Math.max(0, Math.round(scrollTop + rowTop - viewportTop - covered - context));
+}
