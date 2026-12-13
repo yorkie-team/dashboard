@@ -16,7 +16,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { RevisionSummary } from 'api';
-import reducer, { listRevisionsAsync } from './documentsSlice';
+import reducer, { getRevisionAsync, listRevisionsAsync } from './documentsSlice';
 
 const makeRevisions = (count: number): Array<RevisionSummary> =>
   Array.from({ length: count }, (_, i) => ({
@@ -58,5 +58,28 @@ describe('Revisions paging', () => {
     const state = reducer(undefined, fulfilled(makeRevisions(20), 130, 100));
     expect(state.revisions.hasMore).toEqual(true);
     expect(state.revisions.totalCount).toEqual(130);
+  });
+});
+
+describe('Selected revision', () => {
+  const arg = (revisionId: string) => ({ projectName: 'p', documentKey: 'd', revisionId });
+  const revision = (id: string): RevisionSummary => ({ ...makeRevisions(1)[0], id });
+
+  it('keeps only the latest request when responses arrive out of order', () => {
+    let state = reducer(undefined, getRevisionAsync.pending('req-a', arg('a')));
+    state = reducer(state, getRevisionAsync.pending('req-b', arg('b')));
+    state = reducer(state, getRevisionAsync.fulfilled(revision('b'), 'req-b', arg('b')));
+    state = reducer(state, getRevisionAsync.fulfilled(revision('a'), 'req-a', arg('a')));
+    expect(state.revisions.selectedRevision?.id).toEqual('b');
+    expect(state.revisions.status).toEqual('idle');
+  });
+
+  it('ignores the failure of a request that was superseded', () => {
+    let state = reducer(undefined, getRevisionAsync.pending('req-a', arg('a')));
+    state = reducer(state, getRevisionAsync.pending('req-b', arg('b')));
+    state = reducer(state, getRevisionAsync.rejected(new Error('boom'), 'req-a', arg('a')));
+    expect(state.revisions.status).toEqual('loading');
+    state = reducer(state, getRevisionAsync.fulfilled(revision('b'), 'req-b', arg('b')));
+    expect(state.revisions.selectedRevision?.id).toEqual('b');
   });
 });

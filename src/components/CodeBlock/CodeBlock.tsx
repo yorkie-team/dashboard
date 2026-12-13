@@ -64,7 +64,7 @@ function getScrollParent(el: HTMLElement): HTMLElement | Window {
   return window;
 }
 
-const CodeLine = React.memo(function CodeLine({
+export const CodeLine = React.memo(function CodeLine({
   line,
   language,
   lineNumber,
