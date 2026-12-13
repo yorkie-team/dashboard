@@ -17,112 +17,120 @@
 @use '../base/mixins-lib';
 @use '../base/variables';
 
-// The document History page: the revision timeline above, the snapshot or the
-// comparison below.
+// The document Revisions page. The window is the only vertical scroller: the
+// code grows to its content, the toolbar sticks under the page header, and the
+// revision list sticks beside it with its own short scroll.
 .history_page {
-  .revision_slider_container {
-    flex-shrink: 0;
-    padding: variables.$spacing_24 20px;
+  // Measured by DocumentHistory: the bottom of the page header and project
+  // tabs that stick above this page, and the toolbar's height.
+  --history-stuck-top: #{variables.$pcHeader};
+  --history-toolbar-h: 56px;
+  // Where RevisionDiffView sticks its jump bar, and how far it pulls up.
+  --rd-sticky-top: calc(var(--history-stuck-top) + var(--history-toolbar-h));
+  --rd-bar-pull: 0px;
 
-    @include mixins-lib.mobileStart() {
-      padding: variables.$spacing_16 0;
-    }
-  }
+  padding-bottom: variables.$spacing_40;
 
-  .revision_info {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    // A long label and the count wrap onto separate lines instead of overflowing.
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    margin-bottom: 12px;
-    // Holds one line while the revisions load, so the timeline below does not move.
-    min-height: 18px;
-    line-height: 18px;
-  }
-
-  .revision_title {
-    min-width: 0;
-    @include mixins-lib.rfonts(13, 18, 600);
-    color: var(--gray-900);
-    overflow-wrap: anywhere;
-  }
-
-  .revision_date {
-    margin-left: 12px;
-    @include mixins-lib.rfonts(12, 18);
-    color: var(--gray-700);
-  }
-
-  .revision_count {
-    // Stays on one line beside a long revision label.
-    flex: none;
-    margin-left: auto;
-    @include mixins-lib.rfonts(12, 18);
-    color: var(--gray-700);
-    white-space: nowrap;
-  }
-
-  .revision_range_toggle {
-    flex: none;
-    @include mixins-lib.rfonts(12, 18);
+  // On narrow screens the wrapped toolbar would cover too much of the code,
+  // so it scrolls away and only the jump bar sticks under the header.
+  @include mixins-lib.tabletStart() {
+    --rd-sticky-top: var(--history-stuck-top);
   }
 
   .no_revisions {
-    padding: 20px;
+    padding: variables.$spacing_40 0;
     text-align: center;
+    @include mixins-lib.rfonts(13, 20);
     color: var(--gray-700);
   }
 
-  // The code area fills the rest of the page but never gets shorter than this.
-  // It scrolls on its own, so the jump bar stays at its top.
+  .history_layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 296px;
+    gap: variables.$spacing_24;
+    align-items: start;
+    margin-top: variables.$spacing_16;
+
+    @include mixins-lib.tabletStart() {
+      grid-template-columns: minmax(0, 1fr);
+      gap: variables.$spacing_16;
+    }
+  }
+
   .revision_detail {
     display: flex;
     flex-direction: column;
-    flex: 1;
-    min-height: max(60vh, 360px);
-    padding-bottom: variables.$spacing_24;
+    min-width: 0;
   }
 
   .revision_detail .codeblock_header {
-    flex-shrink: 0;
+    position: sticky;
+    top: var(--history-stuck-top);
+    z-index: 3;
     flex-wrap: wrap;
-    gap: 8px;
-    min-height: 48px;
+    gap: variables.$spacing_8 variables.$spacing_16;
+    min-height: 56px;
+    margin-top: 0;
 
-    .box_left {
-      flex-direction: row;
-      min-height: 24px;
+    @include mixins-lib.tabletStart() {
+      position: static;
     }
 
     .box_right {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
+      gap: variables.$spacing_8;
     }
   }
 
-  .revision_detail .codeblock {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
+  .history_title {
+    flex: 1 1 280px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
   }
 
-  .revision_description {
-    @include mixins-lib.rfonts(13, 18);
-    color: var(--gray-700);
+  .history_title_name {
+    @include mixins-lib.rfonts(14, 20, 600);
+    color: var(--gray-900);
+    overflow-wrap: anywhere;
   }
 
-  .history_change_range {
+  .history_title_meta {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 4px 12px;
-    @include mixins-lib.rfonts(13, 18);
+    gap: 2px 12px;
+    max-width: 100%;
+    @include mixins-lib.rfonts(12, 18);
+    color: var(--gray-700);
+  }
+
+  .revision_description {
+    max-width: 48ch;
+    @include mixins-lib.ellipsis;
     color: var(--gray-800);
+  }
+
+  // The code grows with its content; the page scrolls, not this box.
+  .revision_detail .codeblock {
+    position: relative;
+    flex: none;
+    min-height: 320px;
+    padding-top: 0;
+    overflow: visible;
+  }
+
+  // Snapshot lines that do not wrap scroll sideways here. overflow-y stays
+  // hidden so the virtualized snapshot still measures against the window.
+  .history_code_scroll {
+    padding-top: variables.$spacing_8;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-color: var(--gray-400) transparent;
+    scrollbar-width: thin;
   }
 
   // Links to the Changes view and inline actions share one text-link style.
@@ -141,7 +149,7 @@
   }
 
   .empty_state .history_text_link {
-    margin-left: 8px;
+    margin-left: variables.$spacing_8;
   }
 
   // The three views read as one control, apart from the toggles beside it.
@@ -154,13 +162,15 @@
     background: var(--gray-000);
   }
 
+  // The code can be taller than the window, so the message sits near the top.
   .loading_overlay {
     position: absolute;
     inset: 0;
-    z-index: 10;
+    z-index: 2;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
+    padding-top: variables.$spacing_48;
     background-color: var(--gray-000);
     opacity: 0.9;
   }

@@ -29,11 +29,12 @@ import {
   restoreRevisionAsync,
   resetRevisions,
 } from './documentsSlice';
-import { Icon, Button, CodeBlock, Modal, InputToggle } from 'components';
+import { Icon, Button, CodeBlock, Modal } from 'components';
 import { useClipboard } from 'hooks';
 import { formatYSON } from 'utils';
 import { getErrorMessage } from './handledError';
-import { RevisionTimeline } from './RevisionTimeline';
+import { RevisionList, RevisionPicker } from './RevisionList';
+import { formatRevisionDate, revisionName } from './revisionListModel';
 import { RevisionDiffView } from './RevisionDiffView';
 import { useSnapshotDiff } from './useSnapshotDiff';
 import { DocumentHistoryHeader } from './DocumentHistoryHeader';
@@ -42,9 +43,6 @@ import { describeChangeRange, pickBaseId, HistoryView } from './historyCompare';
 // Keep in step with VIRTUALIZE_MIN_LENGTH in CodeBlock.tsx. Above it, the
 // snapshot renders one line per row, so lines cannot wrap.
 const VIRTUALIZE_MIN_LENGTH = 100 * 1024;
-
-// Below this much visible code, switching to a comparison scrolls to it.
-const MIN_VISIBLE_CODE_PX = 200;
 
 const VIEWS: Array<{ value: HistoryView; label: string }> = [
   { value: 'snapshot', label: 'Snapshot' },
@@ -79,9 +77,8 @@ export function DocumentHistory() {
   // True once the first list request for this document has finished, so an empty list means "none", not "loading".
   const [hasLoaded, setHasLoaded] = useState(false);
   const [view, setView] = useState<HistoryView>('snapshot');
-  const [rangeMode, setRangeMode] = useState(false);
-  // The older end of the range in range mode; null compares with the previous revision.
-  const [rangeFromId, setRangeFromId] = useState<string | null>(null);
+  // The base the user picked in the list; null compares with the previous revision.
+  const [baseChoiceId, setBaseChoiceId] = useState<string | null>(null);
   const [baseRevision, setBaseRevision] = useState<RevisionSummary | null>(null);
   const [baseError, setBaseError] = useState<string | null>(null);
   // Bumped by Retry to fetch a base revision that failed to load.
@@ -94,7 +91,7 @@ export function DocumentHistory() {
   useEffect(() => {
     setSelectedRevisionId(null);
     setHasLoaded(false);
-    setRangeFromId(null);
+    setBaseChoiceId(null);
     baseCache.current = new Map();
     dispatch(resetRevisions());
   }, [dispatch, currentProject?.id, documentKey]);
@@ -189,7 +186,8 @@ export function DocumentHistory() {
     },
     [indexById, isTotalKnown, totalCount],
   );
-  const revisionNumber = selectedRevisionId ? getNumber(selectedRevisionId) : null;
+  // "130" when the server reports the real total, else how many are loaded.
+  const countLabel = isTotalKnown ? `${totalCount}` : `${list.length} loaded`;
 
   const loadMoreRevisions = useCallback(() => {
     if (!currentProject || !hasMore || isLoadingMore) return;
@@ -215,8 +213,7 @@ export function DocumentHistory() {
   }, [selectedIndex, list.length, hasMore, isLoadingMore, loadMoreRevisions]);
 
   const isComparing = view !== 'snapshot';
-  // In range mode the range stays marked on the timeline even in Snapshot view.
-  const baseId = isComparing || rangeMode ? pickBaseId(list, selectedRevisionId, rangeMode ? rangeFromId : null) : null;
+  const baseId = isComparing ? pickBaseId(list, selectedRevisionId, baseChoiceId) : null;
   const baseSummary = baseId ? list.find((rev) => rev.id === baseId) || null : null;
   const selectedSummary = selectedIndex >= 0 ? list[selectedIndex] : null;
 
@@ -260,18 +257,13 @@ export function DocumentHistory() {
   );
   const diffResult = useSnapshotDiff(baseYSON, isComparing && isSelectedLoaded ? snapshotYSON : null);
 
-  const formatShortDate = (createdAt: number) =>
-    format(fromUnixTime(createdAt), `MMM d, ${use24HourClock ? 'HH:mm' : 'h:mm a'}`);
-
+  // shortName is "Revision 130 · handoff", or the label or the time when the
+  // number is not known. describeRevision adds the time for column headers.
+  const shortName = (rev: RevisionSummary) => revisionName(rev, getNumber(rev.id), use24HourClock);
   const describeRevision = (rev: RevisionSummary) => {
-    const number = getNumber(rev.id);
-    return [number !== null ? `Revision ${number}` : 'Revision', rev.label, formatShortDate(rev.createdAt)]
-      .filter(Boolean)
-      .join(' · ');
-  };
-  const shortName = (rev: RevisionSummary) => {
-    const number = getNumber(rev.id);
-    return number !== null ? `Revision ${number}` : rev.label || 'this revision';
+    const name = shortName(rev);
+    const date = formatRevisionDate(rev.createdAt, use24HourClock);
+    return name.startsWith(date) ? name : `${name} · ${date}`;
   };
 
   // Copy and Restore act on the newer side of a comparison; their labels say so.
@@ -279,31 +271,37 @@ export function DocumentHistory() {
 
   const changeRange = baseSummary && selectedSummary ? describeChangeRange(baseSummary, selectedSummary) : null;
 
-  // Range mode survives a switch to Snapshot, which then shows the newer end.
-  // On a short window the code area starts below the fold; a switch to a
-  // comparison brings it into view when less than about 8 lines of it show.
-  const codeRef = useRef<HTMLDivElement>(null);
-  const handleViewChange = (next: HistoryView) => {
-    setView(next);
-    const code = codeRef.current;
-    if (next === 'snapshot' || !code) return;
-    // The shell's detail area scrolls, and the footer sits below it.
-    const viewBottom = code.closest('.document_detail_area')?.getBoundingClientRect().bottom ?? window.innerHeight;
-    const rect = code.getBoundingClientRect();
-    if (Math.min(rect.bottom, viewBottom) - rect.top < MIN_VISIBLE_CODE_PX) code.scrollIntoView({ block: 'nearest' });
-  };
+  const handleViewChange = (next: HistoryView) => setView(next);
 
-  const handleRangeToggle = (checked: boolean) => {
-    setRangeMode(checked);
-    setRangeFromId(null);
-    // A range is for comparing; from Snapshot, start with Diff.
-    if (checked && view === 'snapshot') setView('diff');
-  };
-
-  const handleRangeChange = (fromId: string, toId: string) => {
-    setRangeFromId(fromId);
-    handleRevisionClick(toId);
-  };
+  // The toolbar sticks under the page header and project tabs, which stick
+  // too, and the jump bar sticks under the toolbar. Both heights change with
+  // the window, so they are measured.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const hasRevisions = list.length > 0;
+  useEffect(() => {
+    const page = pageRef.current;
+    const toolbar = toolbarRef.current;
+    if (!page || !toolbar) return;
+    const update = () => {
+      let stuckTop = 0;
+      for (const el of document.querySelectorAll<HTMLElement>('.header, .box_tab')) {
+        const style = getComputedStyle(el);
+        if (style.position !== 'sticky' && style.position !== 'fixed') continue;
+        stuckTop = Math.max(stuckTop, (parseFloat(style.top) || 0) + el.offsetHeight);
+      }
+      if (stuckTop > 0) page.style.setProperty('--history-stuck-top', `${stuckTop}px`);
+      page.style.setProperty('--history-toolbar-h', `${toolbar.offsetHeight}px`);
+    };
+    update();
+    window.addEventListener('resize', update);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(toolbar);
+    return () => {
+      window.removeEventListener('resize', update);
+      observer?.disconnect();
+    };
+  }, [hasRevisions]);
 
   const renderCompareBody = () => {
     if (!selectedSummary) return null;
@@ -354,111 +352,94 @@ export function DocumentHistory() {
     );
   };
 
+  // Side by side always wraps, since each column is half the width; very
+  // large snapshots render one line per row and cannot wrap.
+  const wrapTitle =
+    view === 'split'
+      ? 'Side by side always wraps long lines'
+      : isComparing || canWrap
+        ? undefined
+        : 'Large snapshots show one line per row, so lines cannot wrap';
+
+  const listProps = {
+    revisions: list,
+    selectedId: selectedRevisionId,
+    baseId,
+    showBase: isComparing,
+    getNumber,
+    onSelect: handleRevisionClick,
+    onBaseChange: setBaseChoiceId,
+    hasMore,
+    isLoadingMore,
+    onLoadOlder: loadMoreRevisions,
+    countLabel,
+    use24HourClock,
+  };
+
+  const renderTitle = () => {
+    if (!selectedSummary) return null;
+    if (isComparing && baseSummary) {
+      return (
+        <>
+          <strong className="history_title_name">
+            {shortName(baseSummary)} → {shortName(selectedSummary)}
+          </strong>
+          {changeRange && (
+            <span className="history_title_meta">
+              {changeRange.text}
+              {changeRange.canList && (
+                <Link
+                  to={`../changes?from=${baseSummary.serverSeq}&epoch=${baseSummary.epoch}`}
+                  relative="path"
+                  className="history_text_link"
+                >
+                  View changes after {shortName(baseSummary)}
+                </Link>
+              )}
+            </span>
+          )}
+        </>
+      );
+    }
+    return (
+      <>
+        <strong className="history_title_name">{shortName(selectedSummary)}</strong>
+        <span className="history_title_meta">
+          {formatRevisionDate(selectedSummary.createdAt, use24HourClock)}
+          {selectedSummary.description && (
+            <span className="revision_description" title={selectedSummary.description}>
+              {selectedSummary.description}
+            </span>
+          )}
+          {selectedSummary.serverSeq > 0 && (
+            <Link
+              to={`../changes?from=${selectedSummary.serverSeq}&epoch=${selectedSummary.epoch}`}
+              relative="path"
+              className="history_text_link"
+            >
+              View changes after this revision
+            </Link>
+          )}
+        </span>
+      </>
+    );
+  };
+
   return (
-    <div className="detail_content history_page">
+    <div className="detail_content history_page" ref={pageRef}>
       <DocumentHistoryHeader documentKey={documentKey} current="revisions" />
 
-      {/* Revision Timeline */}
-      <div className="revision_slider_container">
-        <div className="revision_info">
-          <div className="revision_title">
-            {isComparing && baseSummary && selectedSummary ? (
-              <>
-                {shortName(baseSummary)} → {shortName(selectedSummary)}
-                {selectedSummary.label && ` - ${selectedSummary.label}`}
-                <span className="revision_date">
-                  {formatShortDate(baseSummary.createdAt)} → {formatShortDate(selectedSummary.createdAt)}
-                </span>
-              </>
-            ) : (
-              selectedRevision && (
-                <>
-                  Revision{revisionNumber !== null && ` ${revisionNumber}`}
-                  {selectedRevision.label && `${revisionNumber !== null ? ' -' : ''} ${selectedRevision.label}`}
-                  <span className="revision_date">{formatShortDate(selectedRevision.createdAt)}</span>
-                </>
-              )
-            )}
-          </div>
-          <div className="revision_count" aria-live="polite">
-            {/* Counted from the oldest loaded revision, like the timeline. */}
-            {selectedIndex >= 0 && `${list.length - selectedIndex} of ${list.length}`}
-            {hasMore &&
-              (totalCount > list.length
-                ? ` · ${list.length} of ${totalCount} loaded`
-                : ` · newest ${list.length} loaded`)}
-          </div>
-          {list.length > 1 && (
-            <div className="revision_range_toggle">
-              <InputToggle
-                id="history_compare_range"
-                label="Compare a range"
-                checked={rangeMode}
-                setChecked={handleRangeToggle}
-                reverse
-              />
-            </div>
-          )}
-        </div>
-
-        {list.length === 0 ? (
-          <div className="no_revisions">{hasLoaded ? 'No revisions found' : ' '}</div>
-        ) : (
-          <RevisionTimeline
-            revisions={list}
-            selectedId={selectedRevisionId}
-            compareId={baseId}
-            rangeMode={rangeMode}
-            getNumber={getNumber}
-            onSelect={handleRevisionClick}
-            onRangeChange={handleRangeChange}
-            hasMore={hasMore}
-            isLoadingMore={isLoadingMore}
-            onLoadOlder={loadMoreRevisions}
-            use24HourClock={use24HourClock}
-          />
-        )}
-      </div>
-
-      {/* Revision Detail */}
-      <div className="revision_detail">
-        <div className="codeblock_header">
-          <div className="box_left">
-            {isComparing && baseSummary && selectedSummary ? (
-              <span className="history_change_range">
-                {changeRange?.text}
-                {changeRange?.canList && (
-                  <Link
-                    to={`../changes?from=${baseSummary.serverSeq}&epoch=${baseSummary.epoch}`}
-                    relative="path"
-                    className="history_text_link"
-                  >
-                    View changes after {shortName(baseSummary)}
-                  </Link>
-                )}
-              </span>
-            ) : (
-              selectedRevision && (
-                <span className="history_change_range">
-                  {selectedRevision.description && (
-                    <span className="revision_description">{selectedRevision.description}</span>
-                  )}
-                  {selectedRevision.serverSeq > 0 && (
-                    <Link
-                      to={`../changes?from=${selectedRevision.serverSeq}&epoch=${selectedRevision.epoch}`}
-                      relative="path"
-                      className="history_text_link"
-                    >
-                      View changes after {selectedSummary ? shortName(selectedSummary) : 'this revision'}
-                    </Link>
-                  )}
-                </span>
-              )
-            )}
-          </div>
-          <div className="box_right">
-            {selectedRevision && (
-              <>
+      {!hasRevisions ? (
+        <p className="no_revisions" role="status">
+          {hasLoaded ? 'This document has no saved revisions yet.' : 'Loading revisions…'}
+        </p>
+      ) : (
+        <div className="history_layout">
+          <section className="revision_detail" aria-label="Revision">
+            <RevisionPicker {...listProps} />
+            <div className="codeblock_header" ref={toolbarRef}>
+              <div className="box_left history_title">{renderTitle()}</div>
+              <div className="box_right">
                 <div className="history_view_switch" role="group" aria-label="View">
                   {VIEWS.map((option) => (
                     <Button
@@ -475,11 +456,9 @@ export function DocumentHistory() {
                 <Button
                   color="toggle"
                   size="sm"
-                  isActive={wrapLines && (isComparing || canWrap)}
-                  disabled={!isComparing && !canWrap}
-                  title={
-                    isComparing || canWrap ? undefined : 'Large snapshots show one line per row, so lines cannot wrap'
-                  }
+                  isActive={view === 'split' || (wrapLines && (isComparing || canWrap))}
+                  disabled={view === 'split' || (!isComparing && !canWrap)}
+                  title={wrapTitle}
                   onClick={() => setWrapLines((prev) => !prev)}
                 >
                   Wrap lines
@@ -501,44 +480,41 @@ export function DocumentHistory() {
                   title={selectedIndex === 0 ? 'Already at latest revision' : `Restore the document to ${targetName}`}
                   aria-label={`Restore the document to ${targetName}`}
                 />
-              </>
-            )}
-          </div>
-        </div>
-        <div ref={codeRef} className={`codeblock${wrapLines ? ' is_wrap' : ''}`}>
-          {status === 'loading' && !isComparing && (
-            <div className="loading_overlay">
-              <div className="loading_text">Loading...</div>
-            </div>
-          )}
-          {selectedRevision ? (
-            isComparing ? (
-              renderCompareBody()
-            ) : status === 'failed' && !isSelectedLoaded && selectedSummary ? (
-              <div className="empty_state" role="alert">
-                Could not load {shortName(selectedSummary)}.{' '}
-                <button
-                  type="button"
-                  className="history_text_link"
-                  onClick={() => handleRevisionClick(selectedSummary.id)}
-                >
-                  Retry
-                </button>
               </div>
-            ) : (
-              <CodeBlock.Code code={snapshotYSON} language="json" withLineNumbers />
-            )
-          ) : (
-            <div className="empty_state">
-              {list.length > 0
-                ? 'Select a revision to view'
-                : hasLoaded
-                  ? 'This document has no saved revisions yet.'
-                  : ''}
             </div>
-          )}
+            <div className={`codeblock${wrapLines ? ' is_wrap' : ''}`}>
+              {status === 'loading' && !isComparing && (
+                <div className="loading_overlay">
+                  <div className="loading_text">Loading…</div>
+                </div>
+              )}
+              {!selectedRevision ? (
+                <div className="empty_state">Select a revision to view</div>
+              ) : isComparing ? (
+                renderCompareBody()
+              ) : status === 'failed' && !isSelectedLoaded && selectedSummary ? (
+                <div className="empty_state" role="alert">
+                  Could not load {shortName(selectedSummary)}.{' '}
+                  <button
+                    type="button"
+                    className="history_text_link"
+                    onClick={() => handleRevisionClick(selectedSummary.id)}
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : (
+                // Long lines scroll sideways here, so the page stays the only
+                // vertical scroller.
+                <div className="history_code_scroll">
+                  <CodeBlock.Code code={snapshotYSON} language="json" withLineNumbers />
+                </div>
+              )}
+            </div>
+          </section>
+          <RevisionList {...listProps} />
         </div>
-      </div>
+      )}
 
       {showRestoreModal && (
         <Modal>
