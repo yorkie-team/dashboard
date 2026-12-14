@@ -614,7 +614,10 @@ export function Settings() {
                             label={event}
                             checked={webhookEventField.value.includes(event)}
                             onChange={(e) => {
-                              let newWebhookEvents = [...project?.eventWebhookEvents!];
+                              // Start from the current selection, not the saved project: with more than
+                              // one event, a second toggle clicked before the first save returns would
+                              // otherwise send a list without the first.
+                              let newWebhookEvents = [...webhookEventField.value];
                               if (e.target.checked) {
                                 newWebhookEvents = newWebhookEvents.includes(event)
                                   ? newWebhookEvents

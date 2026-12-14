@@ -224,7 +224,7 @@ export type AuthWebhookMethod =
   | 'PeekChannel'
   | 'Broadcast';
 
-export type EventWebhookEvent = 'DocumentRootChanged';
+export type EventWebhookEvent = 'DocumentRootChanged' | 'DocumentChangeEvent';
 
 // AUTH_WEBHOOK_METHOD_GROUPS lists the methods shown as toggles, grouped by the resource they act on.
 // The deprecated aliases WatchDocument and WatchChannel are left out: the server matches them when
@@ -255,7 +255,8 @@ export function toggleAuthWebhookMethod(
   return methods.filter((m) => m !== method);
 }
 
-export const EVENT_WEBHOOK_EVENTS: Array<EventWebhookEvent> = ['DocumentRootChanged'];
+// DocumentChangeEvent delivers each app-defined event attached to a stored change, one webhook per event.
+export const EVENT_WEBHOOK_EVENTS: Array<EventWebhookEvent> = ['DocumentRootChanged', 'DocumentChangeEvent'];
 
 export enum RPCStatusCode {
   OK = 0,
