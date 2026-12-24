@@ -19,6 +19,10 @@ Always run before submitting:
 npm run build && npm run test
 ```
 
+## Language
+
+Write code comments, docs, commit messages, and PRs in English.
+
 ## UI Changes: Before → After
 
 A PR that changes what a page shows (layout, styles, copy, components) puts
